@@ -1,0 +1,80 @@
+KubePilot AI - Phase 1 verification proof
+==========================================
+Date       : 2026-12-27
+Machine    : Windows 11, Python 3.12.1, venv .venv
+Database   : real MySQL 8.4 in Docker container "kubepilot-mysql" (host port 3310 -> 3306)
+Server     : uvicorn app.main:app --host 127.0.0.1 --port 8000
+Config     : loaded from local .env (gitignored) -> DB_HOST/DB_PORT/DB_USER/DB_PASSWORD/DB_NAME
+
+1) pytest -v  (uses in-memory SQLite via DATABASE_URL override, no MySQL needed)
+-------------------------------------------------------------------------------
+============================= test session starts =============================
+platform win32 -- Python 3.12.1, pytest-9.2.0, pluggy-1.7.0 -- D:\devops\KubePilot-AI\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: D:\devops\KubePilot-AI
+configfile: pytest.ini
+testpaths: app
+plugins: anyio-4.16.0
+collecting ... collected 5 items
+
+app/test_main.py::test_health PASSED                                     [ 20%]
+app/test_main.py::test_create_task PASSED                                [ 40%]
+app/test_main.py::test_list_tasks PASSED                                 [ 60%]
+app/test_main.py::test_update_task PASSED                                [ 80%]
+app/test_main.py::test_delete_task PASSED                                [100%]
+
+======================= 5 passed, 1 warning in 1.82s =========================
+(1 warning = httpx/starlette TestClient deprecation notice, harmless)
+
+2) curl proof against real MySQL (uvicorn on http://127.0.0.1:8000)
+--------------------------------------------------------------------
+$ curl.exe -s -i http://127.0.0.1:8000/health
+HTTP/1.1 200 OK
+server: uvicorn
+content-type: application/json
+{"status":"ok","service":"kubepilot-ai","db":"ok","timestamp":"2026-12-27T08:09:28Z"}
+
+$ curl.exe -s -X POST http://127.0.0.1:8000/tasks -H "Content-Type: application/json" -d "{\"title\":\"Learn FastAPI CRUD\"}"
+{"id":1,"title":"Learn FastAPI CRUD","status":"todo","created_at":"2026-12-27T08:09:58"}
+
+$ curl.exe -s -X POST http://127.0.0.1:8000/tasks -H "Content-Type: application/json" -d "{\"title\":\"Write pytest tests\",\"status\":\"in_progress\"}"
+{"id":2,"title":"Write pytest tests","status":"in_progress","created_at":"2026-12-27T08:09:58"}
+
+$ curl.exe -s http://127.0.0.1:8000/tasks
+[{"id":1,"title":"Learn FastAPI CRUD","status":"todo","created_at":"2026-12-27T08:09:58"},
+ {"id":2,"title":"Write pytest tests","status":"in_progress","created_at":"2026-12-27T08:09:58"}]
+
+$ curl.exe -s -X PUT http://127.0.0.1:8000/tasks/1 -H "Content-Type: application/json" -d "{\"status\":\"done\"}"
+{"id":1,"title":"Learn FastAPI CRUD","status":"done","created_at":"2026-12-27T08:09:58"}
+
+$ curl.exe -s http://127.0.0.1:8000/tasks/1
+{"id":1,"title":"Learn FastAPI CRUD","status":"done","created_at":"2026-12-27T08:09:58"}
+
+$ curl.exe -s -X DELETE http://127.0.0.1:8000/tasks/2
+{"deleted":true,"id":2}
+
+$ curl.exe -s -o NUL -w "GET deleted task -> HTTP %{http_code}" http://127.0.0.1:8000/tasks/2
+GET deleted task -> HTTP 404
+
+$ curl.exe -s -o NUL -w "invalid status -> HTTP %{http_code}" -X POST http://127.0.0.1:8000/tasks -H "Content-Type: application/json" -d "{\"title\":\"x\",\"status\":\"bogus\"}"
+invalid status -> HTTP 422
+
+3) Proof the table lives in MySQL (not SQLite)
+-----------------------------------------------
+$ docker exec kubepilot-mysql mysql -ukubepilot -p*** -e "DESCRIBE tasks; SELECT id,title,status,created_at FROM tasks;" kubepilot
+Field       Type         Null  Key  Default  Extra
+id          int          NO    PRI  NULL     auto_increment
+title       varchar(160) NO         NULL
+status      varchar(20)  NO         todo
+created_at  datetime     NO         now()    DEFAULT_GENERATED
+
+id  title               status  created_at
+1   Learn FastAPI CRUD  done    2026-12-27 08:09:58
+
+4) How to re-run this proof
+---------------------------
+.\.venv\Scripts\python.exe -m pytest -v
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --port 8000
+# then in a second terminal:
+curl.exe -s http://127.0.0.1:8000/health
+# Swagger UI in browser: http://127.0.0.1:8000/docs
