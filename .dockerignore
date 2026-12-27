@@ -1,0 +1,19 @@
+# Keep build context small and NEVER send secrets into the build
+.git
+.gitignore
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+app/test_*.py
+.env
+.env.*
+!.env.example
+_demo
+docs
+README.md
+pytest.ini
+requirements-dev.txt
+docker-compose.yml
+Dockerfile
+.dockerignore

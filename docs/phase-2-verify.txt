@@ -1,0 +1,86 @@
+KubePilot AI - Phase 2 verification proof
+==========================================
+Date       : 2026-12-27
+Machine    : Windows 11, Docker Compose v5.3.0, Python 3.12.1
+Stack      : FastAPI (multi-stage non-root image) + MySQL 8.4 (compose internal network)
+Config     : env vars (defaults for local dev only; .env is gitignored)
+
+1) pytest -v (6 tests, includes GET / HTML status page)
+---------------------------------------------------------
+app/test_main.py::test_health PASSED                                     [ 16%]
+app/test_main.py::test_status_page PASSED                                [ 33%]
+app/test_main.py::test_create_task PASSED                                [ 50%]
+app/test_main.py::test_list_tasks PASSED                                 [ 66%]
+app/test_main.py::test_update_task PASSED                                [ 83%]
+app/test_main.py::test_delete_task PASSED                                [100%]
+======================== 6 passed, 1 warning in 2.54s =========================
+
+2) docker compose up -d --build --wait
+--------------------------------------
+$ docker compose ps
+NAME                 IMAGE              COMMAND                  SERVICE   STATUS
+kubepilot-ai-api-1   kubepilot-ai-api   "uvicorn app.main:ap…"   api       Up (healthy)   0.0.0.0:8000->8000/tcp
+kubepilot-ai-db-1    mysql:8.4          "docker-entrypoint.s…"   db        Up (healthy)   3306/tcp, 33060/tcp
+
+$ docker port kubepilot-ai-db-1
+(empty - MySQL is NOT exposed on the host; reachable only inside the compose network)
+
+$ docker port kubepilot-ai-api-1
+8000/tcp -> 0.0.0.0:8000
+
+3) Slim multi-stage image + non-root user + no tests inside runtime image
+-------------------------------------------------------------------------
+$ docker images kubepilot-ai-api
+kubepilot-ai-api:latest   07309d75f4ef   DISK USAGE: 316MB   CONTENT SIZE: 74.4MB
+
+$ docker exec kubepilot-ai-api-1 id
+uid=10001(appuser) gid=10001(appuser) groups=10001(appuser)
+
+$ docker exec kubepilot-ai-api-1 ls -la /app/app
+__init__.py  config.py  database.py  main.py  models.py  schemas.py  static/
+(test_main.py excluded via .dockerignore)
+
+4) Status page + /health + CRUD against Compose MySQL
+-----------------------------------------------------
+$ curl.exe -s -i http://127.0.0.1:8000/health
+HTTP/1.1 200 OK
+{"status":"ok","service":"kubepilot-ai","db":"ok","timestamp":"2026-12-27T18:08:26Z"}
+
+$ curl.exe -s -i http://127.0.0.1:8000/
+HTTP/1.1 200 OK
+content-type: text/html; charset=utf-8
+<title>KubePilot AI — Status</title>
+
+Static assets:
+styles.css -> HTTP 200
+app.js     -> HTTP 200
+
+CRUD smoke test:
+POST /tasks   -> id=1 done ("Containerize FastAPI with multi-stage Dockerfile")
+POST /tasks   -> id=2 in_progress ("Start Minikube in Phase 3")
+POST /tasks   -> id=3 todo ("Temp smoke check")
+DELETE /tasks/3 -> {"deleted":true,"id":3}
+GET /tasks    -> returns tasks id=1 and id=2
+
+5) Break-and-fix test (wrong DB password -> read logs -> verified healthy stack)
+--------------------------------------------------------------------------------
+First real gotcha caught on restart:
+- db lacked "restart: unless-stopped", so after Docker Desktop restarted, api kept
+  restarting with: (2003, "Can't connect to MySQL server on 'db' ([Errno -2] Name or service not known)")
+- Fix: added "restart: unless-stopped" to db in docker-compose.yml.
+
+Intentional wrong DB password test (one-shot container, .env untouched):
+$ docker compose run --rm --no-deps -T -e DB_PASSWORD=wrong_password_demo api
+sqlalchemy.exc.OperationalError: (pymysql.err.OperationalError) (1045, "Access denied for user 'kubepilot'@'172.21.0.4' (using password: YES)")
+ERROR:    Application startup failed. Exiting.
+
+Healthy stack check immediately after:
+$ curl.exe -s http://127.0.0.1:8000/health
+{"status":"ok","service":"kubepilot-ai","db":"ok","timestamp":"2026-12-27T18:09:00Z"}
+
+6) How to re-run
+----------------
+docker compose up -d --build --wait
+docker compose ps
+# Status page: http://127.0.0.1:8000/
+# Swagger UI : http://127.0.0.1:8000/docs

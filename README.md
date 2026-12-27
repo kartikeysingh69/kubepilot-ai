@@ -15,8 +15,8 @@ The app is small on purpose. The main work is the DevOps around it.
 |---|---|---|
 | 0 | Setup notes + `.gitignore` | ✅ done |
 | 1 | FastAPI Task API + MySQL CRUD + tests | ✅ done |
-| 2 | Docker image, Compose, status page | ⏳ next |
-| 3 | Minikube + Deployment + Service | ⬜ |
+| 2 | Docker image, Compose, status page | ✅ done |
+| 3 | Minikube + Deployment + Service | ⏳ next |
 | 4 | ConfigMap, Secret, probes, resource limits | ⬜ |
 | 5 | Scale, rolling update, rollback, crash debug | ⬜ |
 | 6 | CI: pytest + gitleaks + Trivy | ⬜ |
@@ -35,6 +35,7 @@ The app is small on purpose. The main work is the DevOps around it.
 
 | Method | Path | Description |
 |---|---|---|
+| GET | `/` | Status page (API health, DB health, task counts) |
 | GET | `/health` | Health probe — also checks DB connectivity |
 | POST | `/tasks` | Create a task `{ "title": "...", "status": "todo" }` → 201 |
 | GET | `/tasks` | List tasks (optional `?status=todo\|in_progress\|done`) |
@@ -45,12 +46,26 @@ The app is small on purpose. The main work is the DevOps around it.
 `status` must be one of `todo`, `in_progress`, `done` — anything else returns 422.
 Interactive docs (Swagger UI): `http://127.0.0.1:8000/docs`
 
-## Run locally (Phase 1)
+## Run with Docker Compose (Phase 2 — local dev only)
+
+> Production runs on Kubernetes (Minikube in Phase 3, k3s on AWS EC2 in Phases 10–11), not Docker Compose.
 
 ```powershell
-# 1) virtualenv + dependencies
+# builds multi-stage non-root image, starts MySQL (internal network only) + API
+docker compose up -d --build --wait
+docker compose ps
+```
+
+- Status page: `http://127.0.0.1:8000/`
+- Swagger UI: `http://127.0.0.1:8000/docs`
+- Local test dependencies live in `requirements-dev.txt` (kept out of the Docker image).
+
+## Run locally without Docker for the API (Phase 1)
+
+```powershell
+# 1) virtualenv + dev/test dependencies
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 
 # 2) local MySQL in Docker (host port 3310 - 3306-3309 may be used by other projects)
 docker run -d --name kubepilot-mysql `
@@ -73,5 +88,6 @@ Copy-Item .env.example .env    # then set DB_PORT=3310 in .env
 Tests run against in-memory SQLite (set via `DATABASE_URL` in `app/test_main.py`) so
 `pytest` needs no MySQL. The real app always talks to MySQL using the `DB_*` env vars.
 
-Proof of this phase: [`docs/phase-1-verify.txt`](docs/phase-1-verify.txt) ·
+Proof: [`docs/phase-1-verify.txt`](docs/phase-1-verify.txt) ·
+[`docs/phase-2-verify.txt`](docs/phase-2-verify.txt) ·
 notes: [`docs/learning-log.md`](docs/learning-log.md)

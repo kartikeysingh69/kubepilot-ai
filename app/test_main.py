@@ -38,6 +38,13 @@ def test_health(client: TestClient):
     assert body["db"] == "ok"
 
 
+def test_status_page(client: TestClient):
+    res = client.get("/")
+    assert res.status_code == 200
+    assert "text/html" in res.headers["content-type"]
+    assert "KubePilot AI" in res.text
+
+
 def test_create_task(client: TestClient):
     res = client.post("/tasks", json={"title": "Write the Helm chart"})
     assert res.status_code == 201
