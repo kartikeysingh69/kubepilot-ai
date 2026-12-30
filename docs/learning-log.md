@@ -49,3 +49,44 @@ into `requirements-dev.txt`, and added a clean HTML/CSS/JS status page at `/`.
 1. Docker kyun? (same image runs identically on laptop, CI, and EC2 — eliminates "works on my machine", plus image vs container, layers, multi-stage, non-root).
 2. Compose production me kyun nahi? (single host only, no self-healing across nodes, no rolling updates with zero downtime, no HPA autoscaling — production uses Kubernetes).
 3. Env variable se config kyun? (same image works in local/Compose/k3s/AWS, secrets never baked into Git or Docker images).
+
+## Day 2 — Phase 3: Minikube + Deployment + Service
+
+**What I built:** the same Docker image, now running on a real Kubernetes cluster (Minikube, docker driver)
+in its own namespace `kubepilot`: a Deployment with 2 replicas of `kubepilot-api`, a ClusterIP Service in
+front of them, and — for local runs only — a MySQL 8.4 Deployment + Service so the API has a database.
+
+**Key files (`k8s/`):**
+- `k8s/namespace.yaml` — namespace `kubepilot`. Everything else is created inside it, so `kubectl -n kubepilot get all` shows exactly this project and `kubectl delete ns kubepilot` cleans up everything.
+- `k8s/deployment.yaml` — `kubepilot-api`, `replicas: 2`, `imagePullPolicy: Never` (there is no registry yet, the image lives inside the Minikube node), `containerPort: 8000`, and env vars (`DB_HOST=mysql`, …) written inline **on purpose**.
+- `k8s/service.yaml` — `kubepilot-api` ClusterIP Service: port 8000 → targetPort 8000, selector `app: kubepilot-api`. Pods come and go; the Service name is the stable address.
+- `k8s/mysql-local.yaml` — local-only MySQL 8.4 Deployment + ClusterIP Service named `mysql` (that is why `DB_HOST=mysql`). On AWS this is replaced by private-subnet RDS in Phase 9.
+
+**Why a Service when Pods already have IPs:** Pod IPs change on every restart/rollout. The Service gives one
+stable DNS name (`kubepilot-api.kubepilot.svc.cluster.local`) and load-balances across whichever Pods are Ready.
+Deployment (not a bare Pod) because we want 2 copies, self-healing and later zero-downtime rolling updates.
+
+**How I reached it from my laptop:** the Service is `ClusterIP` (cluster-internal only), so
+`kubectl -n kubepilot port-forward svc/kubepilot-api 8000:8000` tunnels a local port to it for testing.
+
+**Gotchas I hit:**
+- `minikube image build -t kubepilot-ai-api:latest .` failed on Windows/docker driver with
+  `failed to read dockerfile: open Dockerfile: no such file or directory` — the Windows build-context path is not
+  visible to the node's Docker daemon.
+- `minikube image load kubepilot-ai-api:latest` (the copy-into-the-node workaround) ran for 13+ minutes and
+  wedged the node: `kubectl` started returning `TLS handshake timeout` and even `docker exec minikube` hung.
+  Fix: `docker restart minikube` then `minikube start --driver=docker` to re-create the apiserver tunnel.
+- First `kubectl apply` right after `minikube start` failed with
+  `error validating data: failed to download openapi … Client.Timeout exceeded` — the apiserver was still
+  warming up. Waiting a few seconds and re-running the same `kubectl apply` worked (nothing was half-created).
+- **What finally worked:** build inside the node's own Docker daemon — no image copy at all:
+  ```powershell
+  & minikube -p minikube docker-env --shell powershell | Invoke-Expression   # sets DOCKER_HOST=tcp://127.0.0.1:<port>
+  docker build -t kubepilot-ai-api:latest .
+  ```
+
+**Interview questions this phase answers:**
+1. Deployment vs Pod vs ReplicaSet? (Deployment = desired state + rollouts/rollbacks; it owns a ReplicaSet which owns Pods. Pods are disposable.)
+2. Why a Service if Pods have IPs? (Pod IPs are ephemeral; the Service is a stable DNS name + load balancer over Ready Pods.)
+3. Why `imagePullPolicy: Never` here? (no registry in Phase 3 — the image is built straight into the node. From Phase 7 the image comes from GHCR tagged with the git SHA, so the policy changes.)
+4. Why 2 replicas? (self-healing + no downtime during rolling updates — proven in Phase 5.)

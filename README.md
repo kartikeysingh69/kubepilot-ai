@@ -16,8 +16,8 @@ The app is small on purpose. The main work is the DevOps around it.
 | 0 | Setup notes + `.gitignore` | ✅ done |
 | 1 | FastAPI Task API + MySQL CRUD + tests | ✅ done |
 | 2 | Docker image, Compose, status page | ✅ done |
-| 3 | Minikube + Deployment + Service | ⏳ next |
-| 4 | ConfigMap, Secret, probes, resource limits | ⬜ |
+| 3 | Minikube + Deployment + Service | ✅ done |
+| 4 | ConfigMap, Secret, probes, resource limits | ⏳ next |
 | 5 | Scale, rolling update, rollback, crash debug | ⬜ |
 | 6 | CI: pytest + gitleaks + Trivy | ⬜ |
 | 7 | Helm chart + SHA-tagged GHCR image | ⬜ |
@@ -60,6 +60,43 @@ docker compose ps
 - Swagger UI: `http://127.0.0.1:8000/docs`
 - Local test dependencies live in `requirements-dev.txt` (kept out of the Docker image).
 
+## Run on Kubernetes with Minikube (Phase 3)
+
+> Same manifests later go to k3s on AWS EC2 (Phases 10–11) — only the cluster changes.
+
+```powershell
+# 1) start the single-node local cluster (docker driver)
+minikube start --driver=docker
+
+# 2) build straight inside Minikube's Docker daemon (faster & more reliable on Windows
+#    than copying the image with `minikube image load`; Phase 3 has no registry yet,
+#    so the Deployment uses imagePullPolicy: Never)
+& minikube -p minikube docker-env --shell powershell | Invoke-Expression
+docker build -t kubepilot-ai-api:latest .
+
+# 3) namespace first, then the workloads
+kubectl apply -f k8s/namespace.yaml
+kubectl apply -f k8s/mysql-local.yaml -f k8s/deployment.yaml -f k8s/service.yaml
+
+# 4) wait for 2 api pods + 1 mysql pod to become Ready
+kubectl -n kubepilot rollout status deployment/kubepilot-api
+kubectl -n kubepilot get pods -o wide
+
+# 5) reach the ClusterIP Service from the laptop (use 8001 if Compose uses 8000)
+kubectl -n kubepilot port-forward svc/kubepilot-api 8001:8000
+# status page: http://127.0.0.1:8001/   Swagger UI: http://127.0.0.1:8001/docs
+```
+
+| File | What it does |
+|---|---|
+| `k8s/namespace.yaml` | namespace `kubepilot` — everything else lives inside it |
+| `k8s/mysql-local.yaml` | local-only MySQL 8.4 Deployment + ClusterIP Service `mysql:3306` (AWS gets private RDS in Phase 9) |
+| `k8s/deployment.yaml` | `kubepilot-api` — 2 replicas, `imagePullPolicy: Never` (image comes from the Minikube node) |
+| `k8s/service.yaml` | `kubepilot-api` — ClusterIP Service on port 8000, stable in-cluster DNS |
+
+Phase 3 keeps the env values inline on purpose: Phase 4 moves them into a ConfigMap + Secret
+and adds liveness/readiness probes plus CPU/memory requests and limits.
+
 ## Run locally without Docker for the API (Phase 1)
 
 ```powershell
@@ -90,4 +127,5 @@ Tests run against in-memory SQLite (set via `DATABASE_URL` in `app/test_main.py`
 
 Proof: [`docs/phase-1-verify.txt`](docs/phase-1-verify.txt) ·
 [`docs/phase-2-verify.txt`](docs/phase-2-verify.txt) ·
+[`docs/phase-3-verify.txt`](docs/phase-3-verify.txt) ·
 notes: [`docs/learning-log.md`](docs/learning-log.md)

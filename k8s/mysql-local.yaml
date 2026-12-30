@@ -1,0 +1,50 @@
+# Local Minikube ONLY.
+# AWS runs private-subnet RDS MySQL (Phase 9). Plain env values move to ConfigMap/Secret in Phase 4.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mysql
+  namespace: kubepilot
+  labels:
+    app: mysql
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mysql
+  template:
+    metadata:
+      labels:
+        app: mysql
+    spec:
+      containers:
+        - name: mysql
+          image: mysql:8.4
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 3306
+          env:
+            - name: MYSQL_DATABASE
+              value: kubepilot
+            - name: MYSQL_USER
+              value: kubepilot
+            - name: MYSQL_PASSWORD
+              value: kubepilot_dev_pw
+            - name: MYSQL_ROOT_PASSWORD
+              value: root_dev_pw
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mysql
+  namespace: kubepilot
+  labels:
+    app: mysql
+spec:
+  type: ClusterIP
+  selector:
+    app: mysql
+  ports:
+    - name: mysql
+      port: 3306
+      targetPort: 3306

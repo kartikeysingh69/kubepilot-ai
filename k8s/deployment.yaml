@@ -1,0 +1,39 @@
+# Phase 3 Deployment: 2 replicas of our locally built Docker image.
+# Plain env values are temporary for Phase 3 ONLY - Phase 4 moves them into ConfigMap + Secret
+# and adds liveness/readiness probes and CPU/memory requests & limits.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kubepilot-api
+  namespace: kubepilot
+  labels:
+    app: kubepilot-api
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: kubepilot-api
+  template:
+    metadata:
+      labels:
+        app: kubepilot-api
+    spec:
+      containers:
+        - name: api
+          image: kubepilot-ai-api:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 8000
+          env:
+            - name: APP_ENV
+              value: minikube
+            - name: DB_HOST
+              value: mysql
+            - name: DB_PORT
+              value: "3306"
+            - name: DB_USER
+              value: kubepilot
+            - name: DB_PASSWORD
+              value: kubepilot_dev_pw
+            - name: DB_NAME
+              value: kubepilot
