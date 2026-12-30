@@ -113,6 +113,27 @@ both `kubepilot-api` and `mysql`.
 2. Liveness aur readiness probe me farak kya hai?
 3. Secret Git me kyun nahi rakhte?
 
+## Day 3 — Phase 5: Scale, rolling update, rollback, crash debug
+
+**What I practiced:** operated Kubernetes instead of just installing it — scaled `2 → 4 → 2`,
+did a zero-downtime rolling update (`latest → v2`) while polling `/health` continuously,
+intentionally deployed a crashing image (`:broken`), diagnosed `CrashLoopBackOff` from logs +
+describe, and rolled back cleanly with `kubectl rollout undo`.
+
+**Proof highlights (`docs/phase-5-verify.txt`):**
+- **Scale `2 → 4 → 2`:** `4/4 Running` in 14s, back to `2/2 Running` in 5s.
+- **Rolling update zero-downtime:** `63/63` requests returned `200 OK` (`failed=0`) during the rollout.
+- **`CrashLoopBackOff` debug:** old healthy `v2` pods kept serving traffic while the broken pod hit `Exit Code: 1` (`BackOff`). `kubectl logs <pod> --previous` showed `FATAL: simulated crash - missing required startup config`.
+- **Rollback:** `kubectl rollout undo deployment/kubepilot-api` immediately restored `kubepilot-ai-api:v2` and terminated the broken pod. `rollout history` showed revisions `1–9`.
+
+**Gotchas I hit:**
+- Minikube's default **2 GiB** container limit hit `96.33%` RAM and `210%` CPU during 4-replica scaling (`NodeNotReady`, `etcdserver: request timed out`). Stopping KubePilot Compose + `docker update --memory 3584m --memory-swap 4608m minikube` + restarting dropped RAM to `54.8%` and CPU to `49%`. Same lesson as EC2 `t2.micro` vs `t3.small`!
+
+**Interview questions this phase answers:**
+1. Rolling update vs recreate? (Rolling replaces pods gradually so healthy old pods stay up — zero downtime; recreate kills everything first.)
+2. How do you debug `CrashLoopBackOff`? (`kubectl get pods`, `kubectl logs <pod> --previous`, `kubectl describe pod <pod>` for Exit Code + Events, check ConfigMap/Secret/image tag.)
+3. What if a bad image deploys in prod? (Readiness keeps old pods serving; run `kubectl rollout undo` — or `helm rollback` once packaged in Phase 7.)
+
 ## Day 3 — Git identity fix
 
 Confirmed local git config: `user.name = Kartikey Singh`, `user.email = mrkartikeysingh69@gmail.com`. Remote is `https://github.com/kartikeysingh69/kubepilot-ai.git`. Stored Git credential is for `kartikeysingh69`. No commits rewritten; old commits keep their previous author.

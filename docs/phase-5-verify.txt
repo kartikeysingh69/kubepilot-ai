@@ -1,0 +1,102 @@
+KubePilot AI - Phase 5 verification proof
+==========================================
+Date       : 2026-12-30
+Cluster    : Minikube v1.38.1 (docker driver, raised from 2 GiB -> 3.5 GiB RAM)
+Namespace  : kubepilot
+Deployment : deployment/kubepilot-api
+
+0) Real-world resource fix before scaling
+-----------------------------------------
+While scaling 2 -> 4 with Docker Compose + other projects running, Minikube hit:
+  minikube   210.67% CPU   1.927GiB / 2GiB (96.33% MEM)  -> NodeNotReady / etcd timeout
+Fix: stopped KubePilot Compose (`docker compose stop`) and raised live Minikube limit:
+  docker update --memory 3584m --memory-swap 4608m minikube
+  docker restart minikube && minikube start --driver=docker
+Result:
+  minikube   49.31% CPU    1.918GiB / 3.5GiB (54.80% MEM) -> Ready & fast!
+
+1) Scale 2 -> 4 -> 2 replicas
+-----------------------------
+BEFORE (2/2):
+kubepilot-api-65cb4598cb-p6pxl   1/1   Running   3   23m   10.244.0.68
+kubepilot-api-65cb4598cb-whd94   1/1   Running   3   23m   10.244.0.65
+
+$ kubectl -n kubepilot scale deployment/kubepilot-api --replicas=4
+deployment.apps/kubepilot-api scaled
+deployment "kubepilot-api" successfully rolled out
+
+4/4 RUNNING:
+kubepilot-api-65cb4598cb-p6pxl   1/1   Running   3   23m   10.244.0.68
+kubepilot-api-65cb4598cb-r2txl   1/1   Running   0   14s   10.244.0.77
+kubepilot-api-65cb4598cb-v94gn   1/1   Running   0   14s   10.244.0.76
+kubepilot-api-65cb4598cb-whd94   1/1   Running   3   23m   10.244.0.65
+
+$ kubectl -n kubepilot scale deployment/kubepilot-api --replicas=2
+deployment.apps/kubepilot-api scaled
+deployment "kubepilot-api" successfully rolled out
+
+BACK TO 2/2:
+kubepilot-api-65cb4598cb-p6pxl   1/1   Running   3   23m   10.244.0.68
+kubepilot-api-65cb4598cb-whd94   1/1   Running   3   23m   10.244.0.65
+
+2) Zero-downtime rolling update (latest -> v2) with continuous /health loop
+---------------------------------------------------------------------------
+$ kubectl -n kubepilot set image deployment/kubepilot-api api=kubepilot-ai-api:v2
+$ kubectl -n kubepilot annotate deployment/kubepilot-api kubernetes.io/change-cause="Rolling update to kubepilot-ai-api:v2" --overwrite
+deployment "kubepilot-api" successfully rolled out
+
+Continuous HTTP poll loop against port-forwarded svc/kubepilot-api (8001:8000):
+CURL_LOOP_RESULT: total=63 ok_200=63 failed=0 errs=[]
+IMAGE_NOW: kubepilot-ai-api:v2
+
+3) Broken image -> real CrashLoopBackOff debug (diagnosed from logs + describe)
+-------------------------------------------------------------------------------
+Built kubepilot-ai-api:broken inside Minikube Docker daemon (prints fatal error to stderr and exits 1).
+$ kubectl -n kubepilot set image deployment/kubepilot-api api=kubepilot-ai-api:broken
+$ kubectl -n kubepilot annotate deployment/kubepilot-api kubernetes.io/change-cause="Broken image kubepilot-ai-api:broken" --overwrite
+
+PODS_DURING_CRASH (old healthy v2 pods stayed Running!):
+kubepilot-api-5d66bc4645-99kh4   1/1   Running            0          19s   10.244.0.79
+kubepilot-api-5d66bc4645-cwdjn   1/1   Running            0          32s   10.244.0.78
+kubepilot-api-6cf7dd8ffd-rqvql   0/1   CrashLoopBackOff   1 (2s ago) 5s    10.244.0.80
+
+$ kubectl -n kubepilot logs kubepilot-api-6cf7dd8ffd-rqvql --previous
+FATAL: simulated crash - missing required startup config
+
+$ kubectl -n kubepilot describe pod kubepilot-api-6cf7dd8ffd-rqvql
+    Image:          kubepilot-ai-api:broken
+    State:          Waiting
+      Reason:       CrashLoopBackOff
+    Last State:     Terminated
+      Reason:       Error
+      Exit Code:    1
+    Restart Count:  1
+  Warning  BackOff  kubelet  Back-off restarting failed container api in pod kubepilot-api-6cf7dd8ffd-rqvql
+
+4) Rollback with kubectl rollout undo + rollout history
+-------------------------------------------------------
+$ kubectl -n kubepilot rollout undo deployment/kubepilot-api
+deployment.apps/kubepilot-api rolled back
+deployment "kubepilot-api" successfully rolled out
+
+IMAGE_AFTER_UNDO: kubepilot-ai-api:v2
+PODS_AFTER_UNDO:
+kubepilot-api-5d66bc4645-99kh4   1/1   Running       0          21s   10.244.0.79
+kubepilot-api-5d66bc4645-cwdjn   1/1   Running       0          34s   10.244.0.78
+kubepilot-api-6cf7dd8ffd-rqvql   0/1   Terminating   1 (4s ago) 7s    10.244.0.80
+
+$ kubectl -n kubepilot rollout history deployment/kubepilot-api
+REVISION  CHANGE-CAUSE
+1         <none>
+2         <none>
+3         <none>
+4         <none>
+5         <none>
+6         <none>
+8         Broken image kubepilot-ai-api:broken
+9         Rolling update to kubepilot-ai-api:v2
+
+Final sync back to kubepilot-ai-api:latest (matches k8s/deployment.yaml):
+kubepilot-api-65cb4598cb-lsl8t   1/1   Running   0   28s   10.244.0.81
+kubepilot-api-65cb4598cb-p782d   1/1   Running   0   15s   10.244.0.82
+mysql-76848647fc-x5fss           1/1   Running   1   123m  10.244.0.69

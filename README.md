@@ -18,8 +18,8 @@ The app is small on purpose. The main work is the DevOps around it.
 | 2 | Docker image, Compose, status page | ✅ done |
 | 3 | Minikube + Deployment + Service | ✅ done |
 | 4 | ConfigMap, Secret, probes, resource limits | ✅ done |
-| 5 | Scale, rolling update, rollback, crash debug | ⏳ next |
-| 6 | CI: pytest + gitleaks + Trivy | ⬜ |
+| 5 | Scale, rolling update, rollback, crash debug | ✅ done |
+| 6 | CI: pytest + gitleaks + Trivy | ⏳ next |
 | 7 | Helm chart + SHA-tagged GHCR image | ⬜ |
 | 8 | Terraform: Budget alert, VPC, subnets, SGs | ⬜ |
 | 9 | Terraform: EC2, private RDS MySQL, S3, IAM | ⬜ |
@@ -131,4 +131,5 @@ Proof: [`docs/phase-1-verify.txt`](docs/phase-1-verify.txt) ·
 [`docs/phase-2-verify.txt`](docs/phase-2-verify.txt) ·
 [`docs/phase-3-verify.txt`](docs/phase-3-verify.txt) ·
 [`docs/phase-4-verify.txt`](docs/phase-4-verify.txt) ·
+[`docs/phase-5-verify.txt`](docs/phase-5-verify.txt) ·
 notes: [`docs/learning-log.md`](docs/learning-log.md)
