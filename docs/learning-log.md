@@ -112,3 +112,7 @@ both `kubepilot-api` and `mysql`.
 1. Pod delete karne par wapas kyun aaya?
 2. Liveness aur readiness probe me farak kya hai?
 3. Secret Git me kyun nahi rakhte?
+
+## Day 3 — Git identity fix
+
+Confirmed local git config: `user.name = Kartikey Singh`, `user.email = mrkartikeysingh69@gmail.com`. Remote is `https://github.com/kartikeysingh69/kubepilot-ai.git`. Stored Git credential is for `kartikeysingh69`. No commits rewritten; old commits keep their previous author.
