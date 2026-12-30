@@ -134,6 +134,24 @@ describe, and rolled back cleanly with `kubectl rollout undo`.
 2. How do you debug `CrashLoopBackOff`? (`kubectl get pods`, `kubectl logs <pod> --previous`, `kubectl describe pod <pod>` for Exit Code + Events, check ConfigMap/Secret/image tag.)
 3. What if a bad image deploys in prod? (Readiness keeps old pods serving; run `kubectl rollout undo` — or `helm rollback` once packaged in Phase 7.)
 
+## Day 3 — Phase 6: CI pipeline (pytest + gitleaks + Trivy)
+
+**What I built:** `.github/workflows/ci.yml` on branch `feature/ci`, opened PR #1 and merged to `main` (`815ea91`).
+Three parallel gates:
+- `pytest` — Python 3.12, installs `requirements-dev.txt`, runs `pytest -v`.
+- `gitleaks` — `fetch-depth: 0` to scan **full Git history** (not just the latest commit).
+- `docker-build-and-trivy` — builds SHA-tagged image `kubepilot-ai-api:${{ github.sha }}` and scans with Trivy (`CRITICAL,HIGH`, `ignore-unfixed: true`, `exit-code: 1`).
+
+**Security detail:** pinned `aquasecurity/trivy-action@v0.36.0` (clean release after the March 2026 `CVE-2026-33634` supply-chain incident that affected tags `<= v0.34.2`), and Node 24 actions (`checkout@v6`, `setup-python@v7`, `gitleaks-action@v3`).
+
+**Local verification (`docs/phase-6-verify.txt`):**
+- `pytest -v`: 6/6 passed.
+- `gitleaks` (Docker): 14 commits scanned, `no leaks found`.
+- `trivy` (Docker): Debian 13.8 (87 pkgs) = 0, Python packages = 0 fixable `CRITICAL/HIGH`.
+
+**Gotcha (logged in `docs/troubleshooting.md`):**
+- GitHub Actions runs #1 & #2 evaluated cleanly (`Result: true`) but stayed in `Waiting for a runner to pick up this job...` on `ubuntu-latest`. Need to clear queue / re-run, enable branch protection, and capture the blocked-PR screenshot proof.
+
 ## Day 3 — Git identity fix
 
 Confirmed local git config: `user.name = Kartikey Singh`, `user.email = mrkartikeysingh69@gmail.com`. Remote is `https://github.com/kartikeysingh69/kubepilot-ai.git`. Stored Git credential is for `kartikeysingh69`. No commits rewritten; old commits keep their previous author.

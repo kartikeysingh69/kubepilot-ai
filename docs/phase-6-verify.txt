@@ -1,0 +1,43 @@
+KubePilot AI - Phase 6 verification proof (in progress)
+========================================================
+Date       : 2026-12-30
+Workflow   : .github/workflows/ci.yml
+PR         : https://github.com/kartikeysingh69/kubepilot-ai/pull/1 (feature/ci -> main, merged at 815ea91)
+
+1) Local verification of all 3 CI gates (100% PASS)
+---------------------------------------------------
+a) pytest -v
+   app/test_main.py::test_health PASSED
+   app/test_main.py::test_status_page PASSED
+   app/test_main.py::test_create_task PASSED
+   app/test_main.py::test_list_tasks PASSED
+   app/test_main.py::test_update_task PASSED
+   app/test_main.py::test_delete_task PASSED
+   -> 6 passed, 1 warning (harmless Starlette/httpx notice)
+
+b) gitleaks (full git history)
+   $ docker run --rm -v "d:\devops\KubePilot-AI:/repo" zricethezav/gitleaks:latest detect --source="/repo" --verbose --redact
+   INF 14 commits scanned.
+   INF scanned ~100306 bytes (100.31 KB) in 2.47s
+   INF no leaks found   (exit 0)
+
+c) Trivy container scan (CRITICAL,HIGH, ignore-unfixed)
+   $ docker run --rm -v //var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image --exit-code 1 --ignore-unfixed --vuln-type os,library --severity CRITICAL,HIGH kubepilot-ai-api:latest
+   Detected OS: debian 13.8 (87 packages) -> 0 fixable CRITICAL/HIGH
+   All Python packages (/opt/venv)         -> 0 fixable CRITICAL/HIGH
+   -> exit 0 (clean)
+
+2) Security note on workflow action versions (2026)
+---------------------------------------------------
+- actions/checkout@v6, actions/setup-python@v7, gitleaks/gitleaks-action@v3 (Node 24 ready)
+- aquasecurity/trivy-action@v0.36.0 (avoids compromised legacy tags <= v0.34.2 from CVE-2026-33634)
+
+3) Pending GitHub UI proof (tracked in docs/troubleshooting.md)
+---------------------------------------------------------------
+- Runs #1 (52799450923, pull_request) and #2 (52799476147, push main) both stayed in
+  "Waiting for a runner to pick up this job..." for 15+ minutes on ubuntu-latest
+  even though githubstatus.com showed Actions operational.
+- Still to capture once GitHub assigns a runner:
+  [ ] Green Actions run screenshot on main
+  [ ] Branch protection rule enabled on main (require pytest, gitleaks, docker-build-and-trivy)
+  [ ] Blocked PR screenshot (failing test PR blocked before merge) saved in docs/
