@@ -90,3 +90,25 @@ Deployment (not a bare Pod) because we want 2 copies, self-healing and later zer
 2. Why a Service if Pods have IPs? (Pod IPs are ephemeral; the Service is a stable DNS name + load balancer over Ready Pods.)
 3. Why `imagePullPolicy: Never` here? (no registry in Phase 3 — the image is built straight into the node. From Phase 7 the image comes from GHCR tagged with the git SHA, so the policy changes.)
 4. Why 2 replicas? (self-healing + no downtime during rolling updates — proven in Phase 5.)
+
+## Day 2 — Phase 4: ConfigMap, Secret, probes, resource limits
+
+**What I built:** moved non-secret config into `k8s/configmap.yaml`, added a dummy-only template
+`k8s/secret.example.yaml` (real Secret created imperatively with `kubectl create secret`, never
+in Git), added readiness + liveness probes on `/health`, and set CPU/memory requests & limits on
+both `kubepilot-api` and `mysql`.
+
+**Key concepts:**
+- **ConfigMap vs Secret:** ConfigMap = non-secret settings (`APP_ENV`, `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_NAME`). Secret = sensitive values (`DB_PASSWORD`, later `GEMINI_API_KEY`). Real Secrets live only in the cluster (and `k8s/secret.yaml` is gitignored).
+- **Env var ConfigMap reload:** patching a ConfigMap does NOT change env vars inside an already-running pod — verified `OLD_POD` stayed `minikube` until `kubectl rollout restart`, after which `NEW_POD` printed `minikube-v2`.
+- **Readiness vs Liveness probe:** Readiness controls **traffic** (Service won't route requests to an unready pod). Liveness controls **restarts** (kubelet kills & restarts a stuck container).
+- **Requests vs Limits:** Requests = guaranteed minimum for scheduling. Limits = hard ceiling (exceeding memory limit triggers `OOMKilled`).
+
+**Gotchas I hit:**
+- When `mysql-local.yaml` restarted with limits, the new API pod failed startup with `Connection refused` until MySQL finished initializing; readiness kept old API pods serving traffic safely.
+- Under laptop CPU/RAM load, tight `timeoutSeconds: 3` on `livenessProbe` hit `context deadline exceeded`, and kubelet killed + restarted the container automatically. Good interview point: keep liveness lightweight in large prod clusters.
+
+**Day 2 teach-back questions (answer without looking):**
+1. Pod delete karne par wapas kyun aaya?
+2. Liveness aur readiness probe me farak kya hai?
+3. Secret Git me kyun nahi rakhte?

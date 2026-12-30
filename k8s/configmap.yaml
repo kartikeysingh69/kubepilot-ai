@@ -1,0 +1,15 @@
+# Non-secret application configuration for local Minikube.
+# Secrets (passwords, API keys) NEVER belong in a ConfigMap - use a Kubernetes Secret instead.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kubepilot-config
+  namespace: kubepilot
+  labels:
+    app: kubepilot-api
+data:
+  APP_ENV: "minikube"
+  DB_HOST: "mysql"
+  DB_PORT: "3306"
+  DB_USER: "kubepilot"
+  DB_NAME: "kubepilot"

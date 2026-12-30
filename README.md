@@ -17,8 +17,8 @@ The app is small on purpose. The main work is the DevOps around it.
 | 1 | FastAPI Task API + MySQL CRUD + tests | ✅ done |
 | 2 | Docker image, Compose, status page | ✅ done |
 | 3 | Minikube + Deployment + Service | ✅ done |
-| 4 | ConfigMap, Secret, probes, resource limits | ⏳ next |
-| 5 | Scale, rolling update, rollback, crash debug | ⬜ |
+| 4 | ConfigMap, Secret, probes, resource limits | ✅ done |
+| 5 | Scale, rolling update, rollback, crash debug | ⏳ next |
 | 6 | CI: pytest + gitleaks + Trivy | ⬜ |
 | 7 | Helm chart + SHA-tagged GHCR image | ⬜ |
 | 8 | Terraform: Budget alert, VPC, subnets, SGs | ⬜ |
@@ -74,9 +74,10 @@ minikube start --driver=docker
 & minikube -p minikube docker-env --shell powershell | Invoke-Expression
 docker build -t kubepilot-ai-api:latest .
 
-# 3) namespace first, then the workloads
+# 3) create the real local Secret (never commit secrets!), then apply manifests
 kubectl apply -f k8s/namespace.yaml
-kubectl apply -f k8s/mysql-local.yaml -f k8s/deployment.yaml -f k8s/service.yaml
+kubectl -n kubepilot create secret generic kubepilot-db-secret --from-literal=DB_PASSWORD=<your-local-password>
+kubectl apply -f k8s/configmap.yaml -f k8s/mysql-local.yaml -f k8s/deployment.yaml -f k8s/service.yaml
 
 # 4) wait for 2 api pods + 1 mysql pod to become Ready
 kubectl -n kubepilot rollout status deployment/kubepilot-api
@@ -91,11 +92,12 @@ kubectl -n kubepilot port-forward svc/kubepilot-api 8001:8000
 |---|---|
 | `k8s/namespace.yaml` | namespace `kubepilot` — everything else lives inside it |
 | `k8s/mysql-local.yaml` | local-only MySQL 8.4 Deployment + ClusterIP Service `mysql:3306` (AWS gets private RDS in Phase 9) |
-| `k8s/deployment.yaml` | `kubepilot-api` — 2 replicas, `imagePullPolicy: Never` (image comes from the Minikube node) |
+| `k8s/configmap.yaml` | non-secret app config (`APP_ENV`, `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_NAME`) |
+| `k8s/secret.example.yaml` | Secret template with dummy values only (real Secret created in-cluster) |
+| `k8s/deployment.yaml` | `kubepilot-api` — 2 replicas, ConfigMap + Secret env, `/health` probes, CPU/memory limits |
 | `k8s/service.yaml` | `kubepilot-api` — ClusterIP Service on port 8000, stable in-cluster DNS |
 
-Phase 3 keeps the env values inline on purpose: Phase 4 moves them into a ConfigMap + Secret
-and adds liveness/readiness probes plus CPU/memory requests and limits.
+After changing a ConfigMap value used as an env var, run `kubectl -n kubepilot rollout restart deployment/kubepilot-api` so new pods load it.
 
 ## Run locally without Docker for the API (Phase 1)
 
@@ -128,4 +130,5 @@ Tests run against in-memory SQLite (set via `DATABASE_URL` in `app/test_main.py`
 Proof: [`docs/phase-1-verify.txt`](docs/phase-1-verify.txt) ·
 [`docs/phase-2-verify.txt`](docs/phase-2-verify.txt) ·
 [`docs/phase-3-verify.txt`](docs/phase-3-verify.txt) ·
+[`docs/phase-4-verify.txt`](docs/phase-4-verify.txt) ·
 notes: [`docs/learning-log.md`](docs/learning-log.md)

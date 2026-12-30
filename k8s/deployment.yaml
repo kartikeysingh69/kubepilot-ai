@@ -1,6 +1,5 @@
-# Phase 3 Deployment: 2 replicas of our locally built Docker image.
-# Plain env values are temporary for Phase 3 ONLY - Phase 4 moves them into ConfigMap + Secret
-# and adds liveness/readiness probes and CPU/memory requests & limits.
+# Phase 4 Deployment: config from ConfigMap, DB password from Secret,
+# liveness + readiness probes on /health, and CPU/memory requests & limits.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -24,16 +23,35 @@ spec:
           imagePullPolicy: Never
           ports:
             - containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: kubepilot-config
           env:
-            - name: APP_ENV
-              value: minikube
-            - name: DB_HOST
-              value: mysql
-            - name: DB_PORT
-              value: "3306"
-            - name: DB_USER
-              value: kubepilot
             - name: DB_PASSWORD
-              value: kubepilot_dev_pw
-            - name: DB_NAME
-              value: kubepilot
+              valueFrom:
+                secretKeyRef:
+                  name: kubepilot-db-secret
+                  key: DB_PASSWORD
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 15
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "128Mi"
+            limits:
+              cpu: "250m"
+              memory: "256Mi"

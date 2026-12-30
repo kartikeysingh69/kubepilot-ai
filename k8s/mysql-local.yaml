@@ -32,6 +32,13 @@ spec:
               value: kubepilot_dev_pw
             - name: MYSQL_ROOT_PASSWORD
               value: root_dev_pw
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "768Mi"
 ---
 apiVersion: v1
 kind: Service

@@ -1,0 +1,73 @@
+KubePilot AI - Phase 4 verification proof
+==========================================
+Date       : 2026-12-30
+Cluster    : Minikube v1.38.1 (docker driver), Kubernetes v1.35.1
+Namespace  : kubepilot
+Files      : k8s/configmap.yaml, k8s/secret.example.yaml, k8s/deployment.yaml, k8s/mysql-local.yaml
+
+1) Secret created imperatively (NEVER committed to Git)
+-------------------------------------------------------
+$ kubectl -n kubepilot create secret generic kubepilot-db-secret --from-literal=DB_PASSWORD=*** --dry-run=client -o yaml | kubectl apply -f -
+secret/kubepilot-db-secret created
+(k8s/secret.example.yaml holds dummy values only; k8s/secret.yaml is gitignored.)
+
+2) kubectl describe pod proofs (probes + limits + configmap + secret)
+---------------------------------------------------------------------
+API pod (kubepilot-api-678488fd47-ggbnm):
+    Limits:
+      cpu:     250m
+      memory:  256Mi
+    Requests:
+      cpu:      50m
+      memory:   128Mi
+    Liveness:   http-get http://:8000/health delay=15s timeout=3s period=20s #success=1 #failure=3
+    Readiness:  http-get http://:8000/health delay=5s timeout=3s period=10s #success=1 #failure=3
+    Environment Variables from:
+      kubepilot-config  ConfigMap  Optional: false
+      DB_PASSWORD:  <set to the key 'DB_PASSWORD' in secret 'kubepilot-db-secret'>  Optional: false
+
+MySQL pod (mysql-76848647fc-x5fss):
+    Limits:
+      cpu:     500m
+      memory:  768Mi
+    Requests:
+      cpu:     100m
+      memory:  256Mi
+
+3) kubectl exec printenv (non-secret ConfigMap values only)
+-----------------------------------------------------------
+$ kubectl -n kubepilot exec kubepilot-api-678488fd47-ggbnm -- printenv APP_ENV DB_HOST DB_PORT DB_USER DB_NAME
+minikube
+mysql
+3306
+kubepilot
+kubepilot
+
+4) ConfigMap update -> rollout restart proof
+--------------------------------------------
+OLD_POD: kubepilot-api-8498d8dc7-ckvvv
+BEFORE_PATCH: minikube
+PATCH: configmap/kubepilot-config patched (APP_ENV -> minikube-v2)
+OLD_POD_AFTER_PATCH: minikube        <-- running pod kept old env value!
+RESTART: deployment.apps/kubepilot-api restarted
+NEW_POD: kubepilot-api-79d6ccd46f-h9bvx
+NEW_POD_AFTER_RESTART: minikube-v2   <-- new pod picked up updated ConfigMap!
+
+ConfigMap restored to Git value (APP_ENV=minikube) via:
+$ kubectl apply -f k8s/configmap.yaml
+$ kubectl -n kubepilot rollout restart deployment/kubepilot-api
+
+5) Health check via port-forward (svc/kubepilot-api 8001:8000)
+--------------------------------------------------------------
+GET /health -> {"status":"ok","service":"kubepilot-ai","db":"ok","timestamp":"2026-12-30T15:21:25Z"}
+
+6) Real-world debugging moments observed in Events
+--------------------------------------------------
+- While MySQL restarted with its new resource limits, the new API pod hit
+  `Connection refused` on mysql:3306 during startup, so its readiness probe
+  failed. Both OLD healthy API pods stayed Running (no bad traffic routed).
+- Under heavy laptop load, `livenessProbe` briefly logged:
+  `context deadline exceeded (Client.Timeout exceeded while awaiting headers)`
+  and kubelet killed + restarted the container automatically.
+  (Lesson: in large prod clusters, liveness should be lightweight and not
+  tightly coupled to downstream DB latency, with realistic timeoutSeconds.)
