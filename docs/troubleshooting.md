@@ -25,8 +25,14 @@ Real blockers and how we diagnosed/fixed them — logged honestly as we build Ku
 - Unauthenticated GitHub API temporarily hit 60 req/hr limit (`403 rate limit exceeded`).
 - Browser automation could not cancel/re-run because Chrome's `"Allow remote debugging?"` prompt timed out.
 
-**Next actions to try:**
-1. Cancel the stale queued runs (`CI #1`, `CI #2`) in GitHub UI and click **Re-run all jobs** on `CI #2`.
-2. If still stuck, check `https://github.com/settings/billing` or GitHub email/account notices for any Actions runner hold.
-3. Optional test: pin `runs-on: ubuntu-24.04` instead of `ubuntu-latest`.
-4. Once green, enable Branch Protection on `main` (require `pytest`, `gitleaks`, `docker-build-and-trivy`), push a failing-test PR to capture the blocked-PR screenshot in `docs/`, then fix/close it.
+**Resolution (2026-12-31):**
+- Resolved! GitHub's `ubuntu-24.04` runner picked up `CI #4` (`e55105f`) and **all 3 jobs passed green**:
+  - `pytest` — success
+  - `gitleaks` — success
+  - `docker-build-and-trivy` — success
+  - URL: `https://github.com/kartikeysingh69/kubepilot-ai/actions/runs/52803822313`
+- Lesson: pinning `ubuntu-24.04` works cleanly, and occasional GitHub-hosted runner queue delays clear on their own without weakening CI gates.
+
+**Remaining Phase 6 proof:**
+- Enable Branch Protection on `main` (require `pytest`, `gitleaks`, `docker-build-and-trivy`).
+- Open failing-test PR from `test/ci-gate-proof`, capture blocked-PR screenshot in `docs/phase-6-blocked-pr.png`, then close/delete the test branch.

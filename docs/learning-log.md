@@ -150,7 +150,16 @@ Three parallel gates:
 - `trivy` (Docker): Debian 13.8 (87 pkgs) = 0, Python packages = 0 fixable `CRITICAL/HIGH`.
 
 **Gotcha (logged in `docs/troubleshooting.md`):**
-- GitHub Actions runs #1 & #2 evaluated cleanly (`Result: true`) but stayed in `Waiting for a runner to pick up this job...` on `ubuntu-latest`. Need to clear queue / re-run, enable branch protection, and capture the blocked-PR screenshot proof.
+- GitHub Actions runs #1–#3 queued briefly (`Waiting for a runner`). Pinning `ubuntu-24.04` cleared on `CI #4` (`e55105f`) — all 3 jobs (`pytest`, `gitleaks`, `docker-build-and-trivy`) passed **GREEN**!
+
+**Blocked PR gate proof:**
+- Enabled classic Branch Protection on `main` requiring `pytest`, `gitleaks`, and `docker-build-and-trivy`.
+- Opened PR #2 (`test/ci-gate-proof` → `main`) with an intentional `assert 1 == 2` failure: `gitleaks` (13s) and `docker-build-and-trivy` (49s) passed, `pytest` (22s) **FAILED**, and **Merge pull request** was disabled! Screenshot saved in `docs/phase-6-blocked-pr.png`.
+
+**Interview questions this phase answers:**
+1. CI vs CD? (CI = automatic test + secret scan + build + vulnerability scan on every push/PR; CD = automatic deploy + health check + rollback, built in Phases 12–13.)
+2. Why `fetch-depth: 0` for gitleaks? (Without full history, gitleaks only scans the latest commit and misses secrets leaked in older commits.)
+3. Why branch protection + required status checks? (Prevents broken/vulnerable code or leaked secrets from ever reaching `main`.)
 
 ## Day 3 — Git identity fix
 

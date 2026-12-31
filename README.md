@@ -19,8 +19,8 @@ The app is small on purpose. The main work is the DevOps around it.
 | 3 | Minikube + Deployment + Service | ✅ done |
 | 4 | ConfigMap, Secret, probes, resource limits | ✅ done |
 | 5 | Scale, rolling update, rollback, crash debug | ✅ done |
-| 6 | CI: pytest + gitleaks + Trivy | ⏳ in progress (local gates green; waiting on GitHub runner + blocked PR proof) |
-| 7 | Helm chart + SHA-tagged GHCR image | ⬜ |
+| 6 | CI: pytest + gitleaks + Trivy | ✅ done |
+| 7 | Helm chart + SHA-tagged GHCR image | ⏳ next |
 | 8 | Terraform: Budget alert, VPC, subnets, SGs | ⬜ |
 | 9 | Terraform: EC2, private RDS MySQL, S3, IAM | ⬜ |
 | 10 | k3s on EC2 via user_data | ⬜ |
@@ -133,5 +133,6 @@ Proof: [`docs/phase-1-verify.txt`](docs/phase-1-verify.txt) ·
 [`docs/phase-4-verify.txt`](docs/phase-4-verify.txt) ·
 [`docs/phase-5-verify.txt`](docs/phase-5-verify.txt) ·
 [`docs/phase-6-verify.txt`](docs/phase-6-verify.txt) ·
+[`docs/phase-6-blocked-pr.png`](docs/phase-6-blocked-pr.png) ·
 [`docs/troubleshooting.md`](docs/troubleshooting.md) ·
 notes: [`docs/learning-log.md`](docs/learning-log.md)

@@ -1,5 +1,5 @@
-KubePilot AI - Phase 6 verification proof (in progress)
-========================================================
+KubePilot AI - Phase 6 verification proof (COMPLETE)
+====================================================
 Date       : 2026-12-30
 Workflow   : .github/workflows/ci.yml
 PR         : https://github.com/kartikeysingh69/kubepilot-ai/pull/1 (feature/ci -> main, merged at 815ea91)
@@ -32,12 +32,23 @@ c) Trivy container scan (CRITICAL,HIGH, ignore-unfixed)
 - actions/checkout@v6, actions/setup-python@v7, gitleaks/gitleaks-action@v3 (Node 24 ready)
 - aquasecurity/trivy-action@v0.36.0 (avoids compromised legacy tags <= v0.34.2 from CVE-2026-33634)
 
-3) Pending GitHub UI proof (tracked in docs/troubleshooting.md)
----------------------------------------------------------------
-- Runs #1 (52799450923, pull_request) and #2 (52799476147, push main) both stayed in
-  "Waiting for a runner to pick up this job..." for 15+ minutes on ubuntu-latest
-  even though githubstatus.com showed Actions operational.
-- Still to capture once GitHub assigns a runner:
-  [ ] Green Actions run screenshot on main
-  [ ] Branch protection rule enabled on main (require pytest, gitleaks, docker-build-and-trivy)
-  [ ] Blocked PR screenshot (failing test PR blocked before merge) saved in docs/
+3) GitHub Actions live run on main (100% GREEN!)
+-------------------------------------------------
+Run: CI #4 (52803822313) — commit e55105f (main, ubuntu-24.04)
+URL: https://github.com/kartikeysingh69/kubepilot-ai/actions/runs/52803822313
+- pytest                 : completed | success
+- gitleaks               : completed | success
+- docker-build-and-trivy : completed | success
+
+(Earlier runs #1-#3 were cancelled/superseded during a transient GitHub runner queue delay; see docs/troubleshooting.md.)
+
+4) Blocked PR gate proof (COMPLETE)
+-----------------------------------
+Branch pushed: test/ci-gate-proof (3cdf3fb — intentional failing test `assert 1 == 2`)
+PR URL       : https://github.com/kartikeysingh69/kubepilot-ai/pull/2 (kept unmerged as proof)
+[x] Branch protection rule enabled on main (rule 88549844: require pytest, gitleaks, docker-build-and-trivy)
+[x] PR #2 check results:
+    - CI / pytest (pull_request)                 : FAILURE (22s, Required)
+    - CI / gitleaks (pull_request)               : SUCCESS (13s, Required)
+    - CI / docker-build-and-trivy (pull_request) : SUCCESS (49s, Required)
+[x] Screenshot saved to docs/phase-6-blocked-pr.png (shows Merge pull request disabled)
