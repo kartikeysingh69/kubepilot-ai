@@ -85,3 +85,8 @@ def test_delete_task(client: TestClient):
 
     # Gone for good
     assert client.get(f"/tasks/{task_id}").status_code == 404
+
+
+def test_ci_gate_demo_intentional_failure():
+    assert 1 == 2, 'Intentional failure to prove PR gate blocks merge'
+
