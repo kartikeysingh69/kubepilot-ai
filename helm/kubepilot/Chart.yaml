@@ -1,0 +1,21 @@
+apiVersion: v2
+name: kubepilot
+description: KubePilot AI - FastAPI Task API on Kubernetes (chart used for every real deploy)
+type: application
+
+# Chart version = version of the packaging (templates + default values).
+# Bump it when the chart itself changes.
+version: 0.1.0
+
+# appVersion = default version of the app that gets deployed.
+# CI overrides the image tag with the git commit SHA, so appVersion is only a fallback.
+appVersion: "1.0.0"
+
+keywords:
+  - fastapi
+  - kubernetes
+  - devops
+
+home: https://github.com/kartikeysingh69/kubepilot-ai
+sources:
+  - https://github.com/kartikeysingh69/kubepilot-ai

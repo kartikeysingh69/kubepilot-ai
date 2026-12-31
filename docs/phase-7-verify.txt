@@ -1,0 +1,106 @@
+KubePilot AI - Phase 7 verification proof
+=========================================
+Date       : 2026-12-31
+Chart      : helm/kubepilot (version 0.1.0, appVersion 1.0.0)
+Helm       : v4.3.3 (winget install Helm.Helm)
+Cluster    : Minikube v1.38.1 (docker driver)
+Namespace  : kubepilot
+Release    : kubepilot
+
+1) helm lint (chart is valid)
+-----------------------------
+$ helm lint ./helm/kubepilot
+==> Linting ./helm/kubepilot
+[INFO] Chart.yaml: icon is recommended
+1 chart(s) linted, 0 chart(s) failed
+
+2) helm template (values are really templated - no hand-edited YAML)
+--------------------------------------------------------------------
+$ helm template kubepilot ./helm/kubepilot --set image.tag=abc1234
+  - ConfigMap     kubepilot-config   (APP_ENV/DB_HOST/DB_PORT/DB_USER/DB_NAME from values.yaml)
+  - Service       kubepilot          ClusterIP 8000 -> targetPort http
+  - Deployment    kubepilot          replicas: 2
+        image: ghcr.io/kartikeysingh69/kubepilot-ai:abc1234
+        imagePullPolicy: IfNotPresent
+        readinessProbe / livenessProbe on /health, requests 50m/128Mi, limits 250m/256Mi
+  -> the --set image.tag override appears in the rendered Deployment, and the DB password
+     is NOT rendered anywhere (it comes from the existing Secret kubepilot-db-secret).
+
+3) Image built inside Minikube's Docker daemon (no registry pull on the laptop)
+------------------------------------------------------------------------------
+$ & minikube -p minikube docker-env --shell powershell | Invoke-Expression
+$ docker build -t ghcr.io/kartikeysingh69/kubepilot-ai:sha-7eacd1b \
+               -t ghcr.io/kartikeysingh69/kubepilot-ai:sha-7eacd1b-v2 .
+#16 naming to ghcr.io/kartikeysingh69/kubepilot-ai:sha-7eacd1b done
+#16 naming to ghcr.io/kartikeysingh69/kubepilot-ai:sha-7eacd1b-v2 done
+   (tag naming matches what CI job push-ghcr publishes: ghcr.io/<owner>/kubepilot-ai:sha-<short>)
+
+4) Raw manifests removed so the chart owns the app objects
+----------------------------------------------------------
+$ kubectl -n kubepilot delete deployment kubepilot-api svc/kubepilot-api configmap kubepilot-config
+deployment.apps "kubepilot-api" deleted from kubepilot namespace
+service "kubepilot-api" deleted from kubepilot namespace
+configmap "kubepilot-config" deleted from kubepilot namespace
+   (k8s/mysql-local.yaml + the Secret kubepilot-db-secret stay in the cluster - local DB only)
+
+5) REVISION 1 - helm install
+----------------------------
+$ helm install kubepilot ./helm/kubepilot -n kubepilot \
+    --set image.tag=sha-7eacd1b --set image.pullPolicy=Never --wait --timeout 4m
+NAME: kubepilot
+LAST DEPLOYED: Thu Dec 31 22:40:08 2026
+NAMESPACE: kubepilot
+STATUS: deployed
+REVISION: 1
+DESCRIPTION: Install complete
+NOTES: ... Image: ghcr.io/kartikeysingh69/kubepilot-ai:sha-7eacd1b / Replicas: 2 ...
+
+$ kubectl -n kubepilot get pods -o wide
+kubepilot-5fb66f8974-ljq5d   1/1   Running   0   30s   10.244.0.94   minikube
+kubepilot-5fb66f8974-mhl59   1/1   Running   0   30s   10.244.0.93   minikube
+mysql-76848647fc-x5fss       1/1   Running   2   26h   10.244.0.84   minikube
+
+$ kubectl -n kubepilot get deploy,svc,cm
+deployment.apps/kubepilot   2/2   2   2   30s
+service/kubepilot           ClusterIP   10.105.67.154   <none>   8000/TCP
+configmap/kubepilot-config  DATA 5
+
+$ kubectl -n kubepilot port-forward svc/kubepilot 8001:8000
+$ curl http://127.0.0.1:8001/health
+{"status":"ok","service":"kubepilot-ai","db":"ok","timestamp":"2026-12-31T17:10:44Z"}
+$ curl http://127.0.0.1:8001/tasks
+[]
+
+6) REVISION 2 - helm upgrade to the next version tag
+----------------------------------------------------
+$ helm upgrade kubepilot ./helm/kubepilot -n kubepilot \
+    --set image.tag=sha-7eacd1b-v2 --set image.pullPolicy=Never --wait --timeout 4m
+Release "kubepilot" has been upgraded. Happy Helming!
+REVISION: 2 / STATUS: deployed / DESCRIPTION: Upgrade complete
+
+$ kubectl -n kubepilot get deploy kubepilot -o jsonpath='{...containers[0].image}'
+ghcr.io/kartikeysingh69/kubepilot-ai:sha-7eacd1b-v2
+
+7) REVISION 3 - helm rollback to revision 1
+------------------------------------------
+$ helm rollback kubepilot 1 -n kubepilot --wait --timeout 4m
+Rollback was a success! Happy Helming!
+   (while the new pods passed their readiness probe the release showed status
+    pending-rollback - the previous pods kept serving traffic, same safety net as Phase 5)
+
+$ helm history kubepilot -n kubepilot
+REVISION  UPDATED                  STATUS      CHART           APP VERSION  DESCRIPTION
+1         Thu Dec 31 22:40:08 2026 superseded  kubepilot-0.1.0 1.0.0        Install complete
+2         Thu Dec 31 22:40:53 2026 superseded  kubepilot-0.1.0 1.0.0        Upgrade complete
+3         Thu Dec 31 22:41:42 2026 deployed    kubepilot-0.1.0 1.0.0        Rollback to 1
+
+$ kubectl -n kubepilot get deploy kubepilot -o jsonpath='{...containers[0].image}'
+ghcr.io/kartikeysingh69/kubepilot-ai:sha-7eacd1b        <- back on the installed version
+
+$ kubectl -n kubepilot get pods
+kubepilot-5fb66f8974-trxbl   1/1   Running   0   29s
+kubepilot-5fb66f8974-v49q8   1/1   Running   0   17s
+mysql-76848647fc-x5fss       1/1   Running   2   26h
+
+$ curl http://127.0.0.1:8001/health
+{"status":"ok","service":"kubepilot-ai","db":"ok","timestamp":"2026-12-31T17:12:24Z"}

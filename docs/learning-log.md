@@ -161,6 +161,42 @@ Three parallel gates:
 2. Why `fetch-depth: 0` for gitleaks? (Without full history, gitleaks only scans the latest commit and misses secrets leaked in older commits.)
 3. Why branch protection + required status checks? (Prevents broken/vulnerable code or leaked secrets from ever reaching `main`.)
 
+## Day 3 — Phase 7: Helm chart + versioned image on GHCR
+
+**What I built:** packaged the app as a real Helm chart (`helm/kubepilot/`) and taught CI to publish a
+SHA-tagged image to GHCR (`ghcr.io/kartikeysingh69/kubepilot-ai:<git-sha>`), so a deploy is one command
+with an explicit version, and going back is one command too.
+
+**Chart layout:**
+- `Chart.yaml` — `version: 0.1.0` (the packaging) and `appVersion: "1.0.0"` (the app). CI overrides the image tag, so `appVersion` is only a fallback.
+- `values.yaml` — everything that changes per environment: `replicaCount`, `image.repository` / `image.tag` / `pullPolicy`, `service`, `config` (ConfigMap data), `existingSecret`, probes, resources.
+- `templates/_helpers.tpl` — `kubepilot.fullname`, `kubepilot.labels`, `kubepilot.selectorLabels`, `kubepilot.image` (prints `repository:tag`, tag falls back to `.Chart.AppVersion`).
+- `templates/deployment.yaml` / `service.yaml` / `configmap.yaml` — the same objects as `k8s/`, but templated from values instead of copy-pasted YAML.
+- `templates/NOTES.txt` — printed after `helm install/upgrade`: port-forward, upgrade and rollback commands, plus a warning if the DB Secret is missing (uses `lookup` to check the cluster).
+
+**Why Helm instead of raw manifests:** raw YAML means editing the image tag by hand in Git, no record of what was deployed, and rollback = editing files again. Helm keeps every release as a numbered **revision** (values + rendered manifests) in cluster Secrets, so `helm history` is the audit trail and `helm rollback <n>` re-applies an old revision exactly.
+
+**Image tagging:** the workflow job `push-ghcr` runs only on `push` to `main` and only after `pytest`, `gitleaks`, `docker-build-and-trivy` pass. It pushes `:<full-sha>`, `:sha-<short>` and `:latest` — but deploys always pin the SHA tag, because an immutable tag is what makes a rollback land on exactly the same code.
+
+**Key concepts I can now explain:**
+- **Template + values** — `helm template` renders plain YAML locally, so you can read exactly what will be applied (`--set image.tag=...` overrides `values.yaml`).
+- **Release vs revision** — the release is the named install (`kubepilot`); each install/upgrade/rollback adds a revision.
+- **`helm rollback` vs `kubectl rollout undo`** — `rollout undo` only rewinds a Deployment's pod template; `helm rollback` restores the whole release (Deployment + Service + ConfigMap + values) to a previous revision.
+- **`imagePullPolicy`** — `Never` on Minikube (image built into the node's Docker daemon), `IfNotPresent` with the GHCR SHA tag everywhere else.
+
+**Local verification (`docs/phase-7-verify.txt`):** `helm lint` clean, `helm template` renders, `helm install` → revision 1 (`sha-7eacd1b`), `helm upgrade` → revision 2 (`sha-7eacd1b-v2`), `helm rollback kubepilot 1` → revision 3 (`Rollback to 1`), pods 2/2 Running and `/health` = `ok` after the rollback.
+
+**Gotchas I hit:**
+- Helm was not installed yet — `winget install Helm.Helm` gave **Helm v4.3.3**, and the PATH change only applies to a **new shell** (the current terminal kept saying `helm: not recognized`).
+- The raw manifests (`deployment/kubepilot-api`, `svc/kubepilot-api`, `configmap/kubepilot-config`) already owned those objects in the namespace; the chart's ConfigMap is also named `kubepilot-config`, so I deleted the raw objects first — a chart must own what it manages.
+- Release name `kubepilot` + chart name `kubepilot` → the `kubepilot.fullname` helper collapses to just `kubepilot`, so `helm history kubepilot` and `kubectl -n kubepilot get deploy kubepilot` line up.
+- `helm rollback --wait` sits in `pending-rollback` until the replacement pods pass their readiness probe (the old pods keep serving meanwhile — same safety net as Phase 5).
+
+**Interview questions this phase answers:**
+1. Why Helm instead of `kubectl apply`? (parameterised + versioned releases: one command per version, `helm history` audit trail, `helm rollback` restores the whole release, values per environment — dev/Minikube vs k3s/AWS.)
+2. Why tag images with the git SHA and never deploy `latest`? (`latest` is mutable — you cannot tell what code is running and a rollback becomes a guess; a SHA tag is immutable and traceable to one commit.)
+3. Helm vs `kubectl rollout undo`? (rollout undo rewinds one Deployment's pod template; Helm tracks the entire release — Deployment + Service + ConfigMap + values — across revisions.)
+
 ## Day 3 — Git identity fix
 
 Confirmed local git config: `user.name = Kartikey Singh`, `user.email = mrkartikeysingh69@gmail.com`. Remote is `https://github.com/kartikeysingh69/kubepilot-ai.git`. Stored Git credential is for `kartikeysingh69`. No commits rewritten; old commits keep their previous author.

@@ -20,7 +20,7 @@ The app is small on purpose. The main work is the DevOps around it.
 | 4 | ConfigMap, Secret, probes, resource limits | ✅ done |
 | 5 | Scale, rolling update, rollback, crash debug | ✅ done |
 | 6 | CI: pytest + gitleaks + Trivy | ✅ done |
-| 7 | Helm chart + SHA-tagged GHCR image | ⏳ next |
+| 7 | Helm chart + SHA-tagged GHCR image | ✅ done |
 | 8 | Terraform: Budget alert, VPC, subnets, SGs | ⬜ |
 | 9 | Terraform: EC2, private RDS MySQL, S3, IAM | ⬜ |
 | 10 | k3s on EC2 via user_data | ⬜ |
@@ -98,6 +98,49 @@ kubectl -n kubepilot port-forward svc/kubepilot-api 8001:8000
 | `k8s/service.yaml` | `kubepilot-api` — ClusterIP Service on port 8000, stable in-cluster DNS |
 
 After changing a ConfigMap value used as an env var, run `kubectl -n kubepilot rollout restart deployment/kubepilot-api` so new pods load it.
+
+## Deploy with Helm (Phase 7 — the real deploy path)
+
+`k8s/` holds the raw manifests (learning proof). Real deploys use the Helm chart in
+`helm/kubepilot/`, where the image tag and replica count are **values**, not hand-edited YAML —
+so one command deploys any version and one command rolls it back.
+
+```powershell
+# 0) one-time: the chart replaces the raw app manifests, so remove them from the cluster
+kubectl -n kubepilot delete deployment/kubepilot-api svc/kubepilot-api configmap/kubepilot-config
+
+# 1) lint + render the chart locally (no cluster needed)
+helm lint ./helm/kubepilot
+helm template kubepilot ./helm/kubepilot --set image.tag=<git-sha>
+
+# 2) install release "kubepilot" with an immutable SHA-tagged image
+#    (on Minikube the image is built into the node, so pullPolicy=Never)
+& minikube -p minikube docker-env --shell powershell | Invoke-Expression
+docker build -t ghcr.io/kartikeysingh69/kubepilot-ai:sha-$(git rev-parse --short=7 HEAD) .
+helm upgrade --install kubepilot ./helm/kubepilot -n kubepilot --create-namespace `
+  --set image.tag=sha-$(git rev-parse --short=7 HEAD) --set image.pullPolicy=Never --wait
+
+# 3) ship a new version, then roll it back
+helm upgrade kubepilot ./helm/kubepilot -n kubepilot --set image.tag=sha-<new-sha> --set image.pullPolicy=Never --wait
+helm history kubepilot -n kubepilot
+helm rollback kubepilot 1 -n kubepilot --wait
+```
+
+| File | What it does |
+|---|---|
+| `helm/kubepilot/Chart.yaml` | chart metadata; `appVersion` is only a fallback for the image tag |
+| `helm/kubepilot/values.yaml` | `replicaCount`, `image.repository`/`image.tag`, service, config, probes, resources |
+| `helm/kubepilot/templates/_helpers.tpl` | name/label helpers + `kubepilot.image` (repository:tag, falls back to `appVersion`) |
+| `helm/kubepilot/templates/deployment.yaml` | API Deployment — image, ConfigMap env, Secret ref, probes, resources |
+| `helm/kubepilot/templates/service.yaml` | ClusterIP Service on port 8000 |
+| `helm/kubepilot/templates/configmap.yaml` | non-secret config (`APP_ENV`, `DB_*`) — secrets stay in the cluster Secret |
+| `helm/kubepilot/templates/NOTES.txt` | post-install hints (port-forward, upgrade, rollback) |
+
+**Images:** CI (`.github/workflows/ci.yml` → job `push-ghcr`) publishes every green commit on `main` to
+GHCR as `ghcr.io/kartikeysingh69/kubepilot-ai:<full-git-sha>` (plus `sha-<short>` and `latest` for humans).
+Deploys always pin the SHA tag — never `latest`, because an immutable tag is what makes rollback exact.
+
+Proof: [`docs/phase-7-verify.txt`](docs/phase-7-verify.txt)
 
 ## Run locally without Docker for the API (Phase 1)
 

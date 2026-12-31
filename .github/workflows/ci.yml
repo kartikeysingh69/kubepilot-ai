@@ -69,3 +69,45 @@ jobs:
           ignore-unfixed: true
           vuln-type: os,library
           severity: CRITICAL,HIGH
+
+  push-ghcr:
+    name: push-ghcr
+    # Phase 7: only a green pipeline on main is allowed to publish an image.
+    # Pull requests build + scan, but never push.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [test, secret-scan, docker-and-trivy]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Log in to GitHub Container Registry (GHCR)
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Build and push SHA-tagged image to GHCR
+        # The commit SHA tag is immutable and is what Helm deploys.
+        # "latest" is pushed only as a convenience pointer for humans - never deployed.
+        run: |
+          IMAGE="ghcr.io/${{ github.repository_owner }}/kubepilot-ai"
+          SHORT_SHA="${GITHUB_SHA::7}"
+          docker build \
+            -t "${IMAGE}:${GITHUB_SHA}" \
+            -t "${IMAGE}:sha-${SHORT_SHA}" \
+            -t "${IMAGE}:latest" .
+          docker push --all-tags "${IMAGE}"
+          echo "Pushed ${IMAGE}:${GITHUB_SHA}"
+
+      - name: Write image summary
+        run: |
+          {
+            echo "### Image published to GHCR"
+            echo ""
+            echo "| Tag | Reference |"
+            echo "|---|---|"
+            echo "| commit SHA (deployed by Helm) | \`ghcr.io/${{ github.repository_owner }}/kubepilot-ai:${{ github.sha }}\` |"
+            echo "| short SHA | \`ghcr.io/${{ github.repository_owner }}/kubepilot-ai:sha-${GITHUB_SHA::7}\` |"
+            echo "| latest (human convenience only) | \`ghcr.io/${{ github.repository_owner }}/kubepilot-ai:latest\` |"
+          } >> "$GITHUB_STEP_SUMMARY"

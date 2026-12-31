@@ -11,6 +11,9 @@ app/test_*.py
 !.env.example
 _demo
 docs
+helm
+k8s
+.github
 README.md
 pytest.ini
 requirements-dev.txt

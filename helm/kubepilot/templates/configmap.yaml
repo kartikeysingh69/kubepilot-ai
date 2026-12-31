@@ -1,0 +1,15 @@
+# Non-secret application configuration.
+# Secrets (DB_PASSWORD, GEMINI_API_KEY, ...) are NEVER rendered here - they come from
+# an existing Kubernetes Secret created imperatively (see values.yaml -> existingSecret).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "kubepilot.configMapName" . }}
+  labels:
+    {{- include "kubepilot.labels" . | nindent 4 }}
+data:
+  APP_ENV: {{ .Values.config.appEnv | quote }}
+  DB_HOST: {{ .Values.config.dbHost | quote }}
+  DB_PORT: {{ .Values.config.dbPort | quote }}
+  DB_USER: {{ .Values.config.dbUser | quote }}
+  DB_NAME: {{ .Values.config.dbName | quote }}

@@ -20,7 +20,7 @@ The app is deliberately small. The main work is the DevOps around it, built hone
 | Minikube | v1.38.1 | Phase 3 |
 | Terraform | v1.17.2 | Phase 8 |
 | AWS CLI | 2.35.14 | Phase 8 |
-| Helm | not installed yet | install before Phase 7 |
+| Helm | v4.3.3 | installed with `winget install Helm.Helm` in Phase 7 |
 | GitHub CLI (`gh`) | not installed | repo will be created manually on github.com |
 
 ## Before Phase 1 checklist

@@ -1,0 +1,26 @@
+KubePilot AI is deployed as release "{{ .Release.Name }}" (revision {{ .Release.Revision }}).
+
+Image   : {{ include "kubepilot.image" . }}
+Replicas: {{ .Values.replicaCount }}
+
+1) Check the pods:
+   kubectl -n {{ .Release.Namespace }} get pods -l app={{ include "kubepilot.fullname" . }}
+
+2) Reach the ClusterIP Service from your laptop:
+   kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "kubepilot.fullname" . }} 8001:{{ .Values.service.port }}
+   # status page : http://127.0.0.1:8001/
+   # Swagger UI  : http://127.0.0.1:8001/docs
+
+3) Upgrade to a new image version (always a SHA tag, never only "latest"):
+   helm upgrade {{ .Release.Name }} ./helm/kubepilot -n {{ .Release.Namespace }} --set image.tag=<git-sha>
+
+4) See history / roll back:
+   helm history {{ .Release.Name }} -n {{ .Release.Namespace }}
+   helm rollback {{ .Release.Name }} <revision> -n {{ .Release.Namespace }}
+
+{{- if not (lookup "v1" "Secret" .Release.Namespace .Values.existingSecret.name) }}
+
+WARNING: Secret "{{ .Values.existingSecret.name }}" was not found in namespace "{{ .Release.Namespace }}".
+Create it (never commit it) so the pods can start:
+   kubectl -n {{ .Release.Namespace }} create secret generic {{ .Values.existingSecret.name }} --from-literal={{ .Values.existingSecret.passwordKey }}=<real-password>
+{{- end }}

@@ -1,0 +1,78 @@
+# Default values for the kubepilot chart.
+# Override per environment, e.g.:
+#   helm upgrade --install kubepilot ./helm/kubepilot \
+#     --namespace kubepilot --create-namespace \
+#     --set image.tag=<git-sha> --set replicaCount=3
+
+# Number of API pods. Phase 5 proved rolling updates keep 2 pods healthy.
+replicaCount: 2
+
+image:
+  # CI pushes every commit to GHCR tagged with the commit SHA (never only "latest").
+  repository: ghcr.io/kartikeysingh69/kubepilot-ai
+  # Empty tag -> falls back to .Chart.AppVersion (see templates/_helpers.tpl).
+  # Real deploys ALWAYS pass an explicit tag: --set image.tag=<git-sha>
+  tag: ""
+  # IfNotPresent is right for immutable SHA tags; Minikube local builds use Never.
+  pullPolicy: IfNotPresent
+
+# Optional pull secrets if the GHCR package is private:
+# imagePullSecrets:
+#   - name: ghcr-pull-secret
+imagePullSecrets: []
+
+service:
+  type: ClusterIP
+  port: 8000
+
+# Non-secret application config -> rendered into the ConfigMap.
+# Secrets (DB_PASSWORD, ...) NEVER go here - they live in an existing Kubernetes Secret.
+config:
+  appEnv: minikube
+  dbHost: mysql
+  dbPort: "3306"
+  dbUser: kubepilot
+  dbName: kubepilot
+
+# Secret created imperatively (never committed):
+#   kubectl -n kubepilot create secret generic kubepilot-db-secret --from-literal=DB_PASSWORD=<pw>
+existingSecret:
+  name: kubepilot-db-secret
+  passwordKey: DB_PASSWORD
+
+containerPort: 8000
+
+readinessProbe:
+  httpGet:
+    path: /health
+    port: 8000
+  initialDelaySeconds: 5
+  periodSeconds: 10
+  timeoutSeconds: 3
+  failureThreshold: 3
+
+livenessProbe:
+  httpGet:
+    path: /health
+    port: 8000
+  initialDelaySeconds: 15
+  periodSeconds: 20
+  timeoutSeconds: 3
+  failureThreshold: 3
+
+resources:
+  requests:
+    cpu: "50m"
+    memory: "128Mi"
+  limits:
+    cpu: "250m"
+    memory: "256Mi"
+
+# Extra annotations for the pods (e.g. change-cause / monitoring hints).
+podAnnotations: {}
+
+podLabels: {}
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
