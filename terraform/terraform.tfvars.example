@@ -1,4 +1,6 @@
-# Copy to terraform.tfvars (gitignored!) and replace with your own public IP/32.
+# Copy to terraform.tfvars (gitignored!) and replace with real local values.
 # Find your public IP:  (Invoke-RestMethod https://checkip.amazonaws.com).Trim()
-aws_region = "ap-south-1"
-my_ip_cidr = "203.0.113.10/32"
+aws_region     = "ap-south-1"
+my_ip_cidr     = "203.0.113.10/32"
+ssh_public_key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI... replace-with-your-public-key"
+db_password    = "change-me-at-least-12-chars-dummy"

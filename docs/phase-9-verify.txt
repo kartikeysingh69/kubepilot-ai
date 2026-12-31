@@ -1,0 +1,57 @@
+KubePilot AI - Phase 9 verification proof
+==========================================
+Date       : 2026-12-31
+Region     : ap-south-1 (Mumbai)
+Cost       : ~$0.04/hr covered by AWS Free plan credits ($114.92 remaining; $0.00 out-of-pocket)
+Files      : terraform/ec2.tf, terraform/rds.tf, terraform/s3_iam.tf, terraform/variables.tf, terraform/outputs.tf
+
+1) Terraform apply & outputs
+----------------------------
+$ terraform validate -> Success! The configuration is valid.
+$ terraform plan     -> Plan: 12 to add, 0 to change, 0 to destroy.
+$ terraform apply    -> Apply complete! Resources: 12 added, 0 changed, 0 destroyed.
+
+Outputs:
+  vpc_id                = "vpc-0ed751fb903dc8020"
+  public_subnet_id      = "subnet-03f371c51044ac1fb"
+  private_subnet_ids    = ["subnet-0702c10b732ff489a", "subnet-09ae7962cf8b8cd49"]
+  ec2_instance_id       = "i-0caefa98c0a77c1c2"
+  ec2_public_ip         = "13.233.165.118"
+  ec2_security_group_id = "sg-0dbd60673ff78625c"
+  rds_security_group_id = "sg-098d0c7695ca75f5b"
+  rds_address           = "kubepilot-mysql.c38a8yw8oenq.ap-south-1.rds.amazonaws.com"
+  rds_endpoint          = "kubepilot-mysql.c38a8yw8oenq.ap-south-1.rds.amazonaws.com:3306"
+  backups_bucket_name   = "kubepilot-backups-<account-id>-ap-south-1"
+  ec2_iam_role_arn      = "arn:aws:iam::<account-id>:role/kubepilot-ec2-role"
+
+(db_password and ssh_public_key stay in gitignored terraform.tfvars; private key stays outside repo.)
+
+2) Private RDS isolation proof (port 3306)
+------------------------------------------
+a) From laptop (public internet) - MUST FAIL:
+   $ python socket.create_connection(("kubepilot-mysql.c38a8yw8oenq.ap-south-1.rds.amazonaws.com", 3306), timeout=5)
+   LAPTOP_3306_BLOCKED: TimeoutError timed out
+
+b) From EC2 t3.small (inside ec2-sg) - MUST SUCCEED:
+   $ nc -zv -w 5 kubepilot-mysql.c38a8yw8oenq.ap-south-1.rds.amazonaws.com 3306
+   Connection to kubepilot-mysql.c38a8yw8oenq.ap-south-1.rds.amazonaws.com (10.0.11.162) 3306 port [tcp/mysql] succeeded!
+
+   Notice the resolved private VPC IP: 10.0.11.162 (inside private subnet 10.0.11.0/24).
+
+c) Actual MySQL login from EC2:
+   mysql_version   active_db
+   8.4.13          kubepilot
+
+3) EC2 2 GB swap + IMDSv2 IAM role check
+----------------------------------------
+$ free -h
+               total        used        free      shared  buff/cache   available
+Mem:           1.9Gi       392Mi       964Mi       2.7Mi       720Mi       1.5Gi
+Swap:          2.0Gi          0B       2.0Gi
+
+$ swapon --show
+NAME      TYPE SIZE USED PRIO
+/swapfile file   2G   0B   -1
+
+$ IMDSv2 role lookup
+kubepilot-ec2-role   (least-privilege: List/Put/Get/Delete on the single backups bucket ONLY)

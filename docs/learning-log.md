@@ -219,6 +219,23 @@ VPC stack in `ap-south-1` (Mumbai):
 2. Why no NAT Gateway? (NAT costs ~$32+/month plus data charges even when idle; not needed for our single-EC2 k3s + private RDS setup.)
 3. What is Terraform state & why lock it? (State maps Terraform code to real AWS resource IDs; locking with `use_lockfile = true` stops two concurrent runs from corrupting state — no DynamoDB table needed on Terraform >= 1.10.)
 
+## Day 4 — Phase 9: EC2, private RDS MySQL, S3 backups, least-privilege IAM
+
+**What I built:** full cloud stack as code in `ap-south-1` (Mumbai):
+- `terraform/ec2.tf` — Ubuntu 24.04 LTS `t3.small` in the public subnet, `20 GB gp3` encrypted disk, **IMDSv2 required**, **2 GB persistent `/swapfile`** (`t2.micro` would OOM with k3s), Ed25519 key pair (private key outside repo).
+- `terraform/rds.tf` — private RDS MySQL `8.4.13` (`db.t3.micro`, matching local Compose/Minikube 8.4!), `publicly_accessible = false`, encrypted, across both private subnets (`ap-south-1a` + `ap-south-1b`), password via sensitive var in gitignored `terraform.tfvars`.
+- `terraform/s3_iam.tf` — private encrypted versioned S3 backups bucket (14-day expiry) + **least-privilege IAM role `kubepilot-ec2-role`** allowing ONLY `ListBucket`/`GetObject`/`PutObject`/`DeleteObject` on that single backups bucket.
+
+**Isolation proof (`docs/phase-9-verify.txt`):**
+- From laptop (internet): port `3306` → **`TimeoutError timed out` (BLOCKED)**.
+- From EC2 (`ec2-sg`): port `3306` → **`10.0.11.162:3306 succeeded!`** + authenticated MySQL `8.4.13` (`active_db: kubepilot`).
+- Swap verified (`2.0Gi /swapfile`), IMDSv2 IAM role verified (`kubepilot-ec2-role`).
+
+**Interview questions this phase answers:**
+1. Why keep the DB in a private subnet? (Even if a password leaks, attackers on the internet cannot reach TCP 3306 — defense in depth.)
+2. IAM Role vs IAM User/access keys on EC2? (Roles deliver short-lived auto-rotated credentials via IMDSv2 — zero static keys stored on disk!)
+3. Why `t3.small` + 2 GB swap instead of `t2.micro`? (k3s + system pods + app pods exceed 1 GiB RAM and get OOM-killed.)
+
 ## Day 3 — Git identity fix
 
 Confirmed local git config: `user.name = Kartikey Singh`, `user.email = mrkartikeysingh69@gmail.com`. Remote is `https://github.com/kartikeysingh69/kubepilot-ai.git`. Stored Git credential is for `kartikeysingh69`. No commits rewritten; old commits keep their previous author.

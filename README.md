@@ -22,8 +22,8 @@ The app is small on purpose. The main work is the DevOps around it.
 | 6 | CI: pytest + gitleaks + Trivy | ✅ done |
 | 7 | Helm chart + SHA-tagged GHCR image | ✅ done |
 | 8 | Terraform: Budget alert, VPC, subnets, SGs | ✅ done |
-| 9 | Terraform: EC2, private RDS MySQL, S3, IAM | ⏳ next |
-| 10 | k3s on EC2 via user_data | ⬜ |
+| 9 | Terraform: EC2, private RDS MySQL, S3, IAM | ✅ done |
+| 10 | k3s on EC2 via user_data | ⏳ next |
 | 11 | Helm deploy + Nginx + HTTPS live URL | ⬜ |
 | 12 | GitHub Actions → AWS via OIDC | ⬜ |
 | 13 | Full CD: push = deploy, rollback proof | ⬜ |
@@ -141,7 +141,9 @@ GHCR as `ghcr.io/kartikeysingh69/kubepilot-ai:<full-git-sha>` (plus `sha-<short>
 Deploys always pin the SHA tag — never `latest`, because an immutable tag is what makes rollback exact.
 
 Proof: [`docs/phase-7-verify.txt`](docs/phase-7-verify.txt) ·
-[`docs/phase-8-verify.txt`](docs/phase-8-verify.txt)
+[`docs/phase-8-verify.txt`](docs/phase-8-verify.txt) ·
+[`docs/phase-8-budget.png`](docs/phase-8-budget.png) ·
+[`docs/phase-9-verify.txt`](docs/phase-9-verify.txt)
 
 ## Run locally without Docker for the API (Phase 1)
 

@@ -48,3 +48,49 @@ variable "my_ip_cidr" {
     error_message = "my_ip_cidr must be a single /32 IPv4 CIDR (e.g. 203.0.113.10/32), never 0.0.0.0/0."
   }
 }
+
+variable "ec2_instance_type" {
+  description = "EC2 instance type (t3.small minimum - t2.micro will OOM with k3s)"
+  type        = string
+  default     = "t3.small"
+}
+
+variable "ssh_public_key" {
+  description = "SSH public key material for logging into EC2 (private key stays local outside repo)"
+  type        = string
+}
+
+variable "rds_instance_class" {
+  description = "RDS MySQL instance class"
+  type        = string
+  default     = "db.t3.micro"
+}
+
+variable "rds_engine_version" {
+  description = "RDS MySQL engine version (matches local Docker/Compose MySQL 8.4)"
+  type        = string
+  default     = "8.4.13"
+}
+
+variable "db_name" {
+  description = "MySQL database name"
+  type        = string
+  default     = "kubepilot"
+}
+
+variable "db_username" {
+  description = "MySQL master username"
+  type        = string
+  default     = "kubepilot"
+}
+
+variable "db_password" {
+  description = "MySQL master password (passed via gitignored terraform.tfvars or TF_VAR_db_password, NEVER in Git)"
+  type        = string
+  sensitive   = true
+
+  validation {
+    condition     = length(var.db_password) >= 12
+    error_message = "db_password must be at least 12 characters."
+  }
+}

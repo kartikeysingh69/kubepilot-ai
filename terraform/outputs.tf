@@ -22,3 +22,33 @@ output "rds_security_group_id" {
   description = "Security Group ID for private RDS MySQL"
   value       = aws_security_group.rds.id
 }
+
+output "ec2_instance_id" {
+  description = "ID of the EC2 k3s host"
+  value       = aws_instance.k3s.id
+}
+
+output "ec2_public_ip" {
+  description = "Public IP of the EC2 k3s host"
+  value       = aws_instance.k3s.public_ip
+}
+
+output "rds_endpoint" {
+  description = "Private RDS MySQL endpoint (host:port)"
+  value       = aws_db_instance.mysql.endpoint
+}
+
+output "rds_address" {
+  description = "Private RDS MySQL hostname"
+  value       = aws_db_instance.mysql.address
+}
+
+output "backups_bucket_name" {
+  description = "S3 bucket name for nightly MySQL backups"
+  value       = aws_s3_bucket.backups.bucket
+}
+
+output "ec2_iam_role_arn" {
+  description = "Least-privilege IAM role ARN attached to EC2"
+  value       = aws_iam_role.ec2.arn
+}
