@@ -1,0 +1,26 @@
+# Production overrides for k3s on AWS EC2 (Phase 11).
+# Usage:
+#   helm upgrade --install kubepilot ./helm/kubepilot -n kubepilot --create-namespace \
+#     -f ./helm/kubepilot/values-prod.yaml --set image.tag=<full-git-sha> --wait
+#
+# NOTE: No secrets live here! DB_PASSWORD stays in Kubernetes Secret "kubepilot-db-secret".
+
+replicaCount: 2
+
+image:
+  repository: ghcr.io/kartikeysingh69/kubepilot-ai
+  pullPolicy: IfNotPresent
+
+service:
+  # Host Nginx on EC2 reverse-proxies HTTPS (443) -> http://127.0.0.1:30080.
+  # EC2 Security Group does NOT open port 30080 to the internet (localhost only!).
+  type: NodePort
+  port: 8000
+  nodePort: 30080
+
+config:
+  appEnv: production
+  dbHost: kubepilot-mysql.c38a8yw8oenq.ap-south-1.rds.amazonaws.com
+  dbPort: "3306"
+  dbUser: kubepilot
+  dbName: kubepilot

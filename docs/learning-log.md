@@ -254,6 +254,26 @@ instance (`i-0ccdc315bd7e7703e`, `13.127.2.174`; RDS untouched), and wrote `docs
 2. Minikube vs k3s vs EKS? (Minikube = laptop learning cluster; k3s = lightweight real single/multi-node k8s binary; EKS = AWS managed HA control plane.)
 3. Why `--disable=traefik`? (Saves RAM and keeps ports 80/443 free for host Nginx + Let's Encrypt TLS.)
 
+## Day 5 — Phase 11: Helm deploy to k3s + Nginx + HTTPS live URL
+
+**What I built:** deployed `helm/kubepilot/` with `values-prod.yaml` onto EC2 k3s pulling the real
+public GHCR image `ghcr.io/kartikeysingh69/kubepilot-ai:sha-9913e9d`, configured host Nginx as a
+reverse proxy to `127.0.0.1:30080` (`NodePort`, blocked externally by EC2 SG), and issued a real
+**Let's Encrypt TLS certificate** for **`https://13-127-2-174.sslip.io`** with automatic HTTP→HTTPS `301` redirect.
+
+*(Used free `sslip.io` DNS pointing to `13.127.2.174` because DuckDNS logged out at CAPTCHA; identical Nginx/certbot config works with DuckDNS or any custom domain.)*
+
+**Proof highlights (`docs/phase-11-verify.txt`, `docs/phase-11-live-https.png`):**
+- `kubepilot` pods **`2/2 Running`** (`0` restarts), `GET /health` returns `{"status":"ok","db":"ok"}`.
+- `dig +short 13-127-2-174.sslip.io` → `13.127.2.174`; `http://` → `301` to `https://`.
+- Real HTTPS CRUD wrote 2 tasks straight into private RDS MySQL `8.4.13`.
+- Laptop external probes: **RDS `3306` BLOCKED**, **EC2 `30080` BLOCKED** — only Nginx `80`/`443` are public!
+
+**Day 5 teach-back questions (answer without looking):**
+1. EKS kyun nahi liya?
+2. Request browser se pod tak kaise jaati hai? (DNS → HTTPS 443 Nginx TLS → `127.0.0.1:30080` NodePort → k3s Service → Ready Pod → private RDS `10.0.11.162:3306`!)
+3. DB internet se kyun nahi khulta?
+
 ## Day 3 — Git identity fix
 
 Confirmed local git config: `user.name = Kartikey Singh`, `user.email = mrkartikeysingh69@gmail.com`. Remote is `https://github.com/kartikeysingh69/kubepilot-ai.git`. Stored Git credential is for `kartikeysingh69`. No commits rewritten; old commits keep their previous author.

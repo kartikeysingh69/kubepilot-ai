@@ -1,0 +1,54 @@
+KubePilot AI - Phase 11 verification proof
+===========================================
+Date       : 2027-01-01 (2026-12-31 UTC)
+Live URL   : https://13-127-2-174.sslip.io
+Cluster    : k3s v1.37.4+k3s1 on AWS EC2 t3.small (13.127.2.174, ap-south-1)
+Image      : ghcr.io/kartikeysingh69/kubepilot-ai:sha-9913e9d (public GHCR package)
+DB         : private RDS MySQL 8.4.13 (kubepilot-mysql...ap-south-1.rds.amazonaws.com:3306)
+TLS        : Let's Encrypt certificate (valid 89 days, auto-renew timer active)
+DNS note   : sslip.io used for zero-signup free DNS -> 13.127.2.174 (same Nginx + certbot config works identically with DuckDNS/custom domain)
+
+1) Helm deploy on EC2 k3s (Helm v3.22.2)
+----------------------------------------
+Release "kubepilot" deployed (REVISION 1, values-prod.yaml, image.tag=sha-9913e9d):
+  pod/kubepilot-6bc5b68585-24mv2   1/1   Running   0 restarts
+  pod/kubepilot-6bc5b68585-4kz85   1/1   Running   0 restarts
+  service/kubepilot                NodePort   10.43.60.90   8000:30080/TCP
+  configmap/kubepilot-config       DATA 5 (APP_ENV=production, DB_HOST=RDS endpoint)
+  secret/kubepilot-db-secret       created imperatively on cluster (never in Git)
+
+2) Networking proof pack (dig, ss -tulpn, 301 redirect, curl -v, blocked ports)
+------------------------------------------------------------------------------
+$ dig +short 13-127-2-174.sslip.io
+13.127.2.174
+
+$ sudo ss -tulpn | grep -E ':(22|80|443|30080|3306) '
+tcp LISTEN 0 511 0.0.0.0:443 0.0.0.0:* users:(("nginx",...))
+tcp LISTEN 0 511 0.0.0.0:80  0.0.0.0:* users:(("nginx",...))
+tcp LISTEN 0 4096 0.0.0.0:22 0.0.0.0:* users:(("sshd",...))
+(No 3306 on EC2 - RDS is in private subnets!)
+
+$ curl -sI http://13-127-2-174.sslip.io/
+HTTP/1.1 301 Moved Permanently
+Server: nginx/1.24.0 (Ubuntu)
+Location: https://13-127-2-174.sslip.io/
+
+$ curl -sS -v https://13-127-2-174.sslip.io/health
+* ALPN: server accepted http/1.1
+< HTTP/1.1 200 OK
+{"status":"ok","service":"kubepilot-ai","db":"ok","timestamp":"2026-12-31T19:26:43Z"}
+
+$ External port checks from laptop (public internet):
+RDS_3306 BLOCKED: TimeoutError
+EC2_NODEPORT_30080 BLOCKED: TimeoutError   (only Nginx 80/443 reachable publicly!)
+
+3) End-to-end HTTPS CRUD against private RDS MySQL
+--------------------------------------------------
+POST /tasks -> {"id":1,"title":"Live on k3s AWS with HTTPS!","status":"done",...}
+POST /tasks -> {"id":2,"title":"Add GitHub Actions OIDC (Phase 12)","status":"todo",...}
+GET  /tasks -> returned both rows from RDS MySQL 8.4.13!
+
+4) Live browser screenshot
+--------------------------
+Saved: docs/phase-11-live-https.png
+Verified in Chrome with NO TLS warnings: API=OK, Database=OK, Tasks total=2 (todo=1, done=1).
