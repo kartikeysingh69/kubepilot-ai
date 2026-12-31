@@ -1,0 +1,50 @@
+variable "aws_region" {
+  description = "AWS region for all KubePilot AI resources"
+  type        = string
+  default     = "ap-south-1"
+}
+
+variable "project_name" {
+  description = "Short prefix for resource names and tags"
+  type        = string
+  default     = "kubepilot"
+}
+
+variable "environment" {
+  description = "Environment label"
+  type        = string
+  default     = "dev"
+}
+
+variable "vpc_cidr" {
+  description = "CIDR block for the VPC (/16 = 65,536 IPs)"
+  type        = string
+  default     = "10.0.0.0/16"
+}
+
+variable "public_subnet_cidr" {
+  description = "Public subnet CIDR (hosts the single EC2 k3s node)"
+  type        = string
+  default     = "10.0.1.0/24"
+}
+
+variable "private_subnet_cidrs" {
+  description = "Two private subnet CIDRs across two AZs (required for RDS DB subnet group)"
+  type        = list(string)
+  default     = ["10.0.11.0/24", "10.0.12.0/24"]
+
+  validation {
+    condition     = length(var.private_subnet_cidrs) == 2
+    error_message = "RDS requires private subnets in at least two Availability Zones."
+  }
+}
+
+variable "my_ip_cidr" {
+  description = "Your own public IP in /32 CIDR notation for SSH (NEVER use 0.0.0.0/0!)"
+  type        = string
+
+  validation {
+    condition     = can(cidrhost(var.my_ip_cidr, 0)) && endswith(var.my_ip_cidr, "/32") && var.my_ip_cidr != "0.0.0.0/0"
+    error_message = "my_ip_cidr must be a single /32 IPv4 CIDR (e.g. 203.0.113.10/32), never 0.0.0.0/0."
+  }
+}

@@ -197,6 +197,28 @@ with an explicit version, and going back is one command too.
 2. Why tag images with the git SHA and never deploy `latest`? (`latest` is mutable — you cannot tell what code is running and a rollback becomes a guess; a SHA tag is immutable and traceable to one commit.)
 3. Helm vs `kubectl rollout undo`? (rollout undo rewinds one Deployment's pod template; Helm tracks the entire release — Deployment + Service + ConfigMap + values — across revisions.)
 
+## Day 4 — Phase 8: AWS Budget alert + Terraform VPC networking
+
+**What I built:** created the AWS Budget alert **first** (`kubepilot-monthly-budget`, `$5/mo`, email
+alerts at `$1` / `$4` actual and `$5` forecasted), bootstrapped a hardened private S3 bucket for
+Terraform state with **native S3 lockfile (`use_lockfile = true`)**, and applied a FREE network-only
+VPC stack in `ap-south-1` (Mumbai):
+- VPC `10.0.0.0/16` (`vpc-0ed751fb903dc8020`) + Internet Gateway
+- 1 public subnet (`10.0.1.0/24`, `ap-south-1a`) for EC2 k3s host
+- 2 private subnets (`10.0.11.0/24`, `ap-south-1a`; `10.0.12.0/24`, `ap-south-1b`) for RDS (needs >= 2 AZs), **no route to 0.0.0.0/0, no NAT Gateway**
+- Security groups: `ec2-sg` (SSH 22 only from owner `/32` IP, HTTP 80, HTTPS 443) and `rds-sg` (MySQL 3306 **only from `ec2-sg`**)
+
+**Safety hygiene:** `terraform.tfvars` (owner IP), `backend.hcl` (bucket name with account ID), and `*.tfstate*` are all gitignored. `variables.tf` validates `my_ip_cidr` must end in `/32` and cannot be `0.0.0.0/0`.
+
+**Gotcha I hit:**
+- AWS Security Group descriptions reject `>` and `'` characters — fixed `"->"` to `"to"` and `"Kartik's"` to `"owner"`.
+- Security reminder: local AWS CLI was configured with `:root` keys; production best practice is an IAM admin user with MFA and deleting root access keys.
+
+**Interview questions this phase answers:**
+1. Public vs private subnet? (Public routes `0.0.0.0/0` to an Internet Gateway; private has only the local VPC route — RDS stays unreachable from the internet.)
+2. Why no NAT Gateway? (NAT costs ~$32+/month plus data charges even when idle; not needed for our single-EC2 k3s + private RDS setup.)
+3. What is Terraform state & why lock it? (State maps Terraform code to real AWS resource IDs; locking with `use_lockfile = true` stops two concurrent runs from corrupting state — no DynamoDB table needed on Terraform >= 1.10.)
+
 ## Day 3 — Git identity fix
 
 Confirmed local git config: `user.name = Kartikey Singh`, `user.email = mrkartikeysingh69@gmail.com`. Remote is `https://github.com/kartikeysingh69/kubepilot-ai.git`. Stored Git credential is for `kartikeysingh69`. No commits rewritten; old commits keep their previous author.
