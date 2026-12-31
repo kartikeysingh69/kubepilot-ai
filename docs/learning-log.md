@@ -236,6 +236,24 @@ VPC stack in `ap-south-1` (Mumbai):
 2. IAM Role vs IAM User/access keys on EC2? (Roles deliver short-lived auto-rotated credentials via IMDSv2 — zero static keys stored on disk!)
 3. Why `t3.small` + 2 GB swap instead of `t2.micro`? (k3s + system pods + app pods exceed 1 GiB RAM and get OOM-killed.)
 
+## Day 5 — Phase 10: k3s cluster on EC2 via `user_data` + EKS decision
+
+**What I built:** extracted EC2 bootstrap into `terraform/user_data.sh` (swap + diagnostic tools +
+k3s with `--disable=traefik` + secure `chmod 600` kubeconfig for `ubuntu`), replaced only the EC2
+instance (`i-0ccdc315bd7e7703e`, `13.127.2.174`; RDS untouched), and wrote `docs/decisions.md`.
+
+**Proof highlights (`docs/phase-10-verify.txt`):**
+- `cloud-init status: done` (100% automated on boot).
+- Node `ip-10-0-1-236` **`Ready`** (`v1.37.4+k3s1`, Ubuntu 24.04.5 LTS).
+- All `kube-system` pods Running (`coredns`, `local-path-provisioner`, `metrics-server` — 0 restarts).
+- `kubectl top nodes`: `52m CPU (2%)`, `899Mi / 1.9Gi RAM (47%)` + `2.0Gi` swap!
+- Ports `80`/`443` free for host Nginx (Phase 11); new EC2 reaches private RDS `10.0.11.162:3306`.
+
+**Interview questions this phase answers:**
+1. Why k3s instead of EKS? (Saves ~$73/mo control-plane fee; same Helm chart & manifests run on EKS later.)
+2. Minikube vs k3s vs EKS? (Minikube = laptop learning cluster; k3s = lightweight real single/multi-node k8s binary; EKS = AWS managed HA control plane.)
+3. Why `--disable=traefik`? (Saves RAM and keeps ports 80/443 free for host Nginx + Let's Encrypt TLS.)
+
 ## Day 3 — Git identity fix
 
 Confirmed local git config: `user.name = Kartikey Singh`, `user.email = mrkartikeysingh69@gmail.com`. Remote is `https://github.com/kartikeysingh69/kubepilot-ai.git`. Stored Git credential is for `kartikeysingh69`. No commits rewritten; old commits keep their previous author.

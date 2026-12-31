@@ -23,8 +23,8 @@ resource "aws_key_pair" "kubepilot" {
   }
 }
 
-# EC2 t3.small in the PUBLIC subnet with 2 GB persistent swap (t2.micro will OOM with k3s).
-# Phase 9 user_data sets up swap + basic client tools only; Phase 10 adds k3s installation.
+# EC2 t3.small in the PUBLIC subnet with 2 GB persistent swap + automated k3s install via user_data.
+# (t2.micro will OOM with k3s.)
 resource "aws_instance" "k3s" {
   ami                         = data.aws_ami.ubuntu.id
   instance_type               = var.ec2_instance_type
@@ -47,24 +47,7 @@ resource "aws_instance" "k3s" {
     delete_on_termination = true
   }
 
-  user_data = <<-EOF
-    #!/usr/bin/env bash
-    set -euxo pipefail
-
-    # 2 GB persistent swapfile (prevents OOM pressure when k3s + app pods run on t3.small)
-    if [ ! -f /swapfile ]; then
-      fallocate -l 2G /swapfile
-      chmod 600 /swapfile
-      mkswap /swapfile
-      swapon /swapfile
-      echo '/swapfile none swap sw 0 0' >> /etc/fstab
-    fi
-
-    # Minimal diagnostic tools (mysql-client to verify private RDS connectivity from EC2)
-    export DEBIAN_FRONTEND=noninteractive
-    apt-get update -y
-    apt-get install -y mysql-client netcat-openbsd curl jq
-  EOF
+  user_data = file("${path.module}/user_data.sh")
 
   tags = {
     Name = "${var.project_name}-k3s-node"

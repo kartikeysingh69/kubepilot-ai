@@ -1,0 +1,56 @@
+KubePilot AI - Phase 10 verification proof
+===========================================
+Date       : 2026-12-31
+Cluster    : k3s v1.37.4+k3s1 (single-node on AWS EC2 t3.small, ap-south-1)
+EC2        : i-0ccdc315bd7e7703e (13.127.2.174, private IP 10.0.1.236)
+Automation : terraform/user_data.sh (cloud-init -> automated on boot, zero manual k3s install)
+Decisions  : docs/decisions.md (why k3s over EKS ~$73/mo, portability, no NAT Gateway)
+
+1) Terraform apply (replaced ONLY EC2; RDS stayed untouched!)
+-------------------------------------------------------------
+Plan: 1 to add, 0 to change, 1 to destroy.
+Apply complete! Resources: 1 added, 0 changed, 1 destroyed.
+
+2) Automated boot & memory
+--------------------------
+$ sudo cloud-init status --wait
+status: done
+
+$ free -h
+               total        used        free      shared  buff/cache   available
+Mem:           1.9Gi       931Mi       185Mi       3.3Mi       970Mi       974Mi
+Swap:          2.0Gi        72Ki       2.0Gi
+
+$ ls -la /home/ubuntu/.kube/config
+-rw------- 1 ubuntu ubuntu 2945 Dec 31 17:52 /home/ubuntu/.kube/config
+
+3) kubectl get nodes & kubectl get pods -A
+------------------------------------------
+NAME            STATUS   ROLES           AGE     VERSION        INTERNAL-IP   OS-IMAGE             CONTAINER-RUNTIME
+ip-10-0-1-236   Ready    control-plane   8m48s   v1.37.4+k3s1   10.0.1.236    Ubuntu 24.04.5 LTS   containerd://2.3.8-k3s1
+
+NAMESPACE     NAME                                     READY   STATUS      RESTARTS   AGE     IP
+kube-system   coredns-b665f9f77-zs52p                  1/1     Running     0          8m42s   10.42.0.2
+kube-system   helm-install-gateway-api-crd-kqmpb       0/1     Completed   0          8m42s   10.42.0.5
+kube-system   local-path-provisioner-6bdf7ff66-t889l   1/1     Running     0          8m42s   10.42.0.3
+kube-system   metrics-server-7ff696777f-7dnpr          1/1     Running     0          8m42s   10.42.0.4
+
+4) kubectl top (built-in metrics-server works out of the box!)
+--------------------------------------------------------------
+$ kubectl top nodes
+NAME            CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)
+ip-10-0-1-236   52m          2%       899Mi           47%
+
+$ kubectl top pods -A
+NAMESPACE     NAME                                     CPU(cores)   MEMORY(bytes)
+kube-system   coredns-b665f9f77-zs52p                  1m           11Mi
+kube-system   local-path-provisioner-6bdf7ff66-t889l   2m           7Mi
+kube-system   metrics-server-7ff696777f-7dnpr          5m           22Mi
+
+5) Network readiness checks
+---------------------------
+$ nc -zv -w 5 kubepilot-mysql.c38a8yw8oenq.ap-south-1.rds.amazonaws.com 3306
+Connection to kubepilot-mysql.c38a8yw8oenq.ap-south-1.rds.amazonaws.com (10.0.11.162) 3306 port [tcp/mysql] succeeded!
+
+$ ss -tlnp | grep -E ':80 |:443 '
+ports 80 and 443 are FREE for Nginx!  (installed k3s with --disable=traefik)
