@@ -52,3 +52,8 @@ output "ec2_iam_role_arn" {
   description = "Least-privilege IAM role ARN attached to EC2"
   value       = aws_iam_role.ec2.arn
 }
+
+output "github_actions_role_arn" {
+  description = "IAM Role ARN assumed by GitHub Actions via OIDC (main branch only)"
+  value       = aws_iam_role.github_actions.arn
+}

@@ -1,0 +1,37 @@
+name: AWS OIDC Identity Check
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/oidc-check.yml
+      - terraform/github_oidc.tf
+  workflow_dispatch:
+
+permissions:
+  id-token: write # Required so GitHub can mint a short-lived OIDC JWT
+  contents: read
+
+jobs:
+  verify-oidc:
+    name: verify-oidc
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Configure AWS credentials via OIDC (no static keys)
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          # Role ARN is NOT a secret: AWS IAM trust policy allows ONLY
+          # repo:kartikeysingh69/kubepilot-ai:ref:refs/heads/main to assume it.
+          role-to-assume: arn:aws:iam::343980058788:role/kubepilot-github-actions-deploy
+          aws-region: ap-south-1
+
+      - name: Prove assumed role identity
+        run: aws sts get-caller-identity
+
+      - name: Read-only AWS check (EC2 instance tag & state)
+        run: |
+          aws ec2 describe-instances \
+            --region ap-south-1 \
+            --filters "Name=tag:Name,Values=kubepilot-k3s-node" "Name=instance-state-name,Values=running" \
+            --query "Reservations[*].Instances[*].[InstanceId,InstanceType,State.Name,PublicIpAddress]" \
+            --output table

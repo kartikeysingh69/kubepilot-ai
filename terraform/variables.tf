@@ -84,6 +84,18 @@ variable "db_username" {
   default     = "kubepilot"
 }
 
+variable "github_repository" {
+  description = "GitHub repository (owner/name) whose workflows may assume the AWS deploy role via OIDC"
+  type        = string
+  default     = "kartikeysingh69/kubepilot-ai"
+}
+
+variable "github_branch" {
+  description = "Only workflow runs on this branch are trusted by the GitHub OIDC role (keep it main)"
+  type        = string
+  default     = "main"
+}
+
 variable "db_password" {
   description = "MySQL master password (passed via gitignored terraform.tfvars or TF_VAR_db_password, NEVER in Git)"
   type        = string
