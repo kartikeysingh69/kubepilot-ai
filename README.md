@@ -25,8 +25,8 @@ The app is small on purpose. The main work is the DevOps around it.
 | 9 | Terraform: EC2, private RDS MySQL, S3, IAM | ✅ done |
 | 10 | k3s on EC2 via user_data | ✅ done |
 | 11 | Helm deploy + Nginx + HTTPS live URL | ✅ done |
-| 12 | GitHub Actions → AWS via OIDC | ⏳ next |
-| 13 | Full CD: push = deploy, rollback proof | ⬜ |
+| 12 | GitHub Actions → AWS via OIDC | ⏸️ fix committed (awaiting AWS reactivation to re-apply & verify) |
+| 13 | Full CD: push = deploy, rollback proof | ⏳ next |
 | 14 | CloudWatch alarm + SNS + S3 backup/restore | ⬜ |
 | 15 | HPA autoscaling + Gemini AI log explainer | ⬜ |
 | 16 | README, demo video, cost proof, destroy | ⬜ |
@@ -147,6 +147,8 @@ Proof: [`docs/phase-7-verify.txt`](docs/phase-7-verify.txt) ·
 [`docs/phase-10-verify.txt`](docs/phase-10-verify.txt) ·
 [`docs/phase-11-verify.txt`](docs/phase-11-verify.txt) ·
 [`docs/phase-11-live-https.png`](docs/phase-11-live-https.png) ·
+[`docs/proof/PROOF.md`](docs/proof/PROOF.md) ·
+[`docs/phase-12-verify.txt`](docs/phase-12-verify.txt) ·
 [`docs/decisions.md`](docs/decisions.md)
 
 ## Run locally without Docker for the API (Phase 1)

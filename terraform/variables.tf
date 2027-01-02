@@ -96,6 +96,12 @@ variable "github_branch" {
   default     = "main"
 }
 
+variable "github_oidc_subject" {
+  description = "Exact immutable GitHub OIDC sub claim (embeds numeric owner/repo IDs; verified in CloudTrail)"
+  type        = string
+  default     = "repo:kartikeysingh69@299786174/kubepilot-ai@1513494822:ref:refs/heads/main"
+}
+
 variable "db_password" {
   description = "MySQL master password (passed via gitignored terraform.tfvars or TF_VAR_db_password, NEVER in Git)"
   type        = string

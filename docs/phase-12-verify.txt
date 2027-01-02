@@ -1,0 +1,36 @@
+KubePilot AI - Phase 12 verification proof (code fixed; AWS apply pending reactivation)
+======================================================================================
+Date       : 2027-01-02 (diagnosed 2027-01-01)
+Workflow   : .github/workflows/oidc-check.yml
+Terraform  : terraform/github_oidc.tf, terraform/variables.tf, terraform/outputs.tf
+
+1) What was created and verified in AWS before Free plan ended
+--------------------------------------------------------------
+- Terraform applied cleanly (3 added, 0 changed, 0 destroyed):
+    * IAM OIDC Provider : arn:aws:iam::343980058788:oidc-provider/token.actions.githubusercontent.com
+    * IAM Role          : arn:aws:iam::343980058788:role/kubepilot-github-actions-deploy
+    * Least-privilege   : kubepilot-github-actions-readonly (ec2:DescribeInstances, DescribeInstanceStatus, sts:GetCallerIdentity)
+- Zero static AWS access keys anywhere in repo or workflow; gitleaks passed GREEN on CI run 53180634586.
+
+2) Real-world OIDC issue diagnosed via AWS CloudTrail (ap-south-1)
+------------------------------------------------------------------
+- Run 53180634561 failed with:
+  "Could not assume role with OIDC: Not authorized to perform sts:AssumeRoleWithWebIdentity"
+- CloudTrail AssumeRoleWithWebIdentity event revealed the EXACT sub claim GitHub sent:
+  repo:kartikeysingh69@299786174/kubepilot-ai@1513494822:ref:refs/heads/main
+  (GitHub's immutable numeric-ID format prevents username/repo-rename impersonation attacks!)
+- Initial trust policy expected the legacy format without numeric IDs:
+  repo:kartikeysingh69/kubepilot-ai:ref:refs/heads/main
+
+3) Fix committed in repo
+------------------------
+- Updated terraform/github_oidc.tf + terraform/variables.tf (`github_oidc_subject`) to match
+  the exact immutable numeric-ID sub claim using strict `StringEquals`.
+- Gated .github/workflows/oidc-check.yml with `workflow_dispatch` or `vars.AWS_ACTIVE == 'true'`
+  so paused AWS account does not cause false-red automatic runs.
+
+4) Remaining step once AWS access resumes
+-----------------------------------------
+[ ] terraform -chdir=terraform apply (updates 1 IAM role trust policy in-place)
+[ ] Trigger AWS OIDC Identity Check (workflow_dispatch) -> capture green assumed-role ARN log
+[ ] Screenshot GitHub Settings -> Secrets confirming zero AWS access keys

@@ -36,3 +36,18 @@ Real blockers and how we diagnosed/fixed them — logged honestly as we build Ku
 **Remaining Phase 6 proof:**
 - Enable Branch Protection on `main` (require `pytest`, `gitleaks`, `docker-build-and-trivy`).
 - Open failing-test PR from `test/ci-gate-proof`, capture blocked-PR screenshot in `docs/phase-6-blocked-pr.png`, then close/delete the test branch.
+
+## 2027-01-01 — Phase 12: GitHub OIDC `Not authorized to perform sts:AssumeRoleWithWebIdentity`
+
+**Symptom:**
+- `AWS OIDC Identity Check` (run `53180634561`) failed at `aws-actions/configure-aws-credentials@v6`:
+  `Could not assume role with OIDC: Not authorized to perform sts:AssumeRoleWithWebIdentity`
+
+**Root cause (diagnosed via AWS CloudTrail `ap-south-1`):**
+- `aws cloudtrail lookup-events --region ap-south-1 --lookup-attributes AttributeKey=EventName,AttributeValue=AssumeRoleWithWebIdentity` showed the exact `sub` claim GitHub sent:
+  `repo:kartikeysingh69@299786174/kubepilot-ai@1513494822:ref:refs/heads/main`
+- GitHub embeds immutable numeric owner/repo IDs (`@<owner_id>`, `@<repo_id>`) to block username/repo-rename impersonation attacks. Our trust policy expected the legacy string without IDs.
+
+**Fix (committed; pending re-apply once AWS resumes):**
+- Updated `terraform/github_oidc.tf` and `terraform/variables.tf` (`github_oidc_subject`) to match the exact immutable ID-pinned claim with `StringEquals`.
+- Gated `.github/workflows/oidc-check.yml` behind `workflow_dispatch` / `vars.AWS_ACTIVE == 'true'` while the AWS Free plan account is paused.

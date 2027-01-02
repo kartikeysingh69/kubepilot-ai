@@ -274,6 +274,23 @@ reverse proxy to `127.0.0.1:30080` (`NodePort`, blocked externally by EC2 SG), a
 2. Request browser se pod tak kaise jaati hai? (DNS → HTTPS 443 Nginx TLS → `127.0.0.1:30080` NodePort → k3s Service → Ready Pod → private RDS `10.0.11.162:3306`!)
 3. DB internet se kyun nahi khulta?
 
+## Day 6 — Phase 12: GitHub Actions OIDC (no static AWS keys)
+
+**What I built:** Terraform `github_oidc.tf` (GitHub OIDC provider + IAM role
+`kubepilot-github-actions-deploy` with read-only EC2/STS policy and trust restricted to `main`
+branch ONLY) + `.github/workflows/oidc-check.yml` (`aws-actions/configure-aws-credentials@v6`).
+
+**Best real-world debugging catch of the project:**
+- Initial OIDC run (`53180634561`) failed with `Not authorized to perform sts:AssumeRoleWithWebIdentity`.
+- AWS **CloudTrail (`ap-south-1`)** revealed GitHub's **immutable numeric-ID `sub` claim**:
+  `repo:kartikeysingh69@299786174/kubepilot-ai@1513494822:ref:refs/heads/main`.
+- Fixed the trust policy to pin that exact ID string with `StringEquals` (stronger against rename-hijacking!). Pending `terraform apply` + green workflow re-run once AWS access resumes (account Free plan ended `2027-01-02`).
+
+**Interview questions this phase answers:**
+1. Why are static AWS access keys dangerous? (They never expire; one leak compromises the account permanently until rotated.)
+2. How does OIDC federation work? (GitHub mints a short-lived signed JWT → AWS STS validates it against the OIDC provider + trust policy `aud`/`sub` → returns temporary credentials that expire in 1 hour.)
+3. What did you lock down in the trust policy? (`aud = sts.amazonaws.com` and exact `sub` pinned to this repo's numeric IDs + `refs/heads/main` — PRs, forks, and other branches are denied.)
+
 ## Day 3 — Git identity fix
 
 Confirmed local git config: `user.name = Kartikey Singh`, `user.email = mrkartikeysingh69@gmail.com`. Remote is `https://github.com/kartikeysingh69/kubepilot-ai.git`. Stored Git credential is for `kartikeysingh69`. No commits rewritten; old commits keep their previous author.
